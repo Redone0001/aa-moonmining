@@ -14,6 +14,7 @@ An Alliance Auth app for tracking moon extractions and scouting new moons.
 
 ## Contents
 
+- [Member mining dashboard](#member-mining-dashboard)
 - [Features](#features)
 - [Installation](#installation)
 - [User manual](#user-manual)
@@ -179,6 +180,71 @@ Check out [permissions](#permissions) for details.
 
 Congratulations! You are now ready to use Moon Mining!
 
+## Member mining dashboard
+
+Install this fork in place of `aa-moonmining` in the Auth environment. The
+dashboard uses the extraction data and ESI sync already configured in Auth.
+From a checkout, run `pip install .`, `python manage.py migrate`, and
+`python manage.py collectstatic --noinput`. Restart Gunicorn and the Celery
+workers and scheduler.
+
+1. In Django admin under **Moon Mining → Refinery audiences**, create one rule per
+   refinery name marker. For example, use `Public` with the group left blank,
+   `Private` with the admin group, and `Nationalised` with the Nationalised group.
+   Enter the literal marker as it appears in the structure name, including any
+   separators that distinguish it from ordinary text. Matching ignores case.
+   A refinery must match exactly one rule and belong to an enabled owner.
+2. Set **Future hours** and **Past hours** on each rule. These default to 168
+   and 72. Members in multiple groups can see the matching refineries for each
+   group, with each rule's own time window. The dashboard reads current access
+   and stored extraction data on every request and loads up to 25 rows at a time.
+3. Grant `moonmining.view_member_dashboard` to the Member state or to the groups
+   that should open the dashboard. This permission works on its own. Grant the
+   legacy `moonmining.basic_access` and other operational permissions only to
+   people who need the corresponding views. Those views apply the same refinery
+   visibility rules and use their existing reporting periods. Moons without a
+   refinery remain available under the existing survey permissions.
+
+Legacy refinery views enforce the saved rules by default. Configure audiences in
+Django admin after migration so operators can see their refineries again. Sites
+that temporarily need the previous legacy visibility during migration can set
+`MOONMINING_ENFORCE_REFINERY_AUDIENCES = False` in `local.py`. The member dashboard
+and alerts always enforce the rules.
+
+**Upcoming** shows scheduled chunk arrivals. **Awaiting fracture** shows arrived
+chunks with a future auto-fracture time. **Recently fractured** uses a recorded
+fracture timestamp. A belt can be mined out before it disappears from the view.
+
+### Discord alerts
+
+For each audience, set a **Webhook key** and select any combination of chunk
+arrival, manual fracture, and automatic fracture. In `local.py`, map keys to
+incoming Discord webhook URLs loaded from your deployment secrets. Give each
+destination channel the same read permissions as its Auth audience.
+
+```python
+import os
+
+MOONMINING_DISCORD_WEBHOOKS = {
+    'public-moons': os.environ['DISCORD_PUBLIC_MOONS_WEBHOOK'],
+    'private-moons': os.environ['DISCORD_PRIVATE_MOONS_WEBHOOK'],
+    'nationalised-moons': os.environ['DISCORD_NATIONALISED_MOONS_WEBHOOK'],
+}
+
+CELERYBEAT_SCHEDULE['moonmining_send_discord_alerts'] = {
+    'task': 'moonmining.tasks.send_discord_alerts',
+    'schedule': 60.0,
+}
+```
+
+Celery reads Moon Mining's stored ESI notifications. The regular ESI sync still
+determines when new events arrive. The alert task considers events from the last
+hour and requires a configured destination. If Structures also sends these events to
+the same channels, remove those routes there to avoid duplicate posts. Check
+**Discord alert deliveries** in Django admin for delivery status. Discord rate
+limits trigger up to two retries within the event window. An unconfirmed send
+requires checking Discord before replaying it.
+
 ## User Manual
 
 ### Pricing
@@ -227,7 +293,8 @@ Here is an overview of all permissions:
 
 Name | Description
 -- | --
-`moonmining.basic_access` | This is access permission, users without this permission will be unable to access the plugin.
+`moonmining.basic_access` | Can access the operational Moon Mining views, subject to their additional permissions.
+`moonmining.view_member_dashboard` | Can open the member dashboard and read the extractions within the user's refinery audiences.
 `moonmining.upload_moon_scan` | This permission allows users to upload moon scan data.
 `moonmining.extractions_access` | User can access extractions and view owned moons.
 `moonmining.reports_access` | User can access reports.

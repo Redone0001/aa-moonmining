@@ -2,6 +2,7 @@
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
+from django.contrib.auth.views import redirect_to_login
 from django.http import HttpRequest
 from django.shortcuts import redirect, render
 from django.utils.translation import gettext_lazy as __
@@ -23,9 +24,12 @@ logger = get_extension_logger(__name__)
 
 
 @login_required
-@permission_required("moonmining.basic_access")
 def index(request: HttpRequest):
     """Render an index view."""
+    if request.user.has_perm("moonmining.view_member_dashboard"):
+        return redirect("moonmining:member_dashboard")
+    if not request.user.has_perm("moonmining.basic_access"):
+        return redirect_to_login(request.get_full_path())
     if request.user.has_perm("moonmining.extractions_access"):
         return redirect("moonmining:extractions")
     return redirect("moonmining:moons")

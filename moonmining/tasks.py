@@ -11,11 +11,18 @@ from eveuniverse.tasks import update_unresolved_eve_entities
 from allianceauth.services.hooks import get_extension_logger
 from allianceauth.services.tasks import QueueOnce
 
+from moonmining.discord_alerts import deliver_alerts
 from moonmining.models import EveOreType, Extraction, Moon, Owner, Refinery
 
 logger = get_extension_logger(__name__)
 
 TASK_PRIORITY_LOWER = 6
+
+
+@shared_task(base=QueueOnce, once={"graceful": True})
+def send_discord_alerts():
+    """Forward recent mining notifications that have an approved destination."""
+    deliver_alerts()
 
 
 @shared_task

@@ -12,12 +12,14 @@ from django.urls import reverse
 from django.utils.html import format_html, strip_tags
 from django.utils.timezone import now
 from django.utils.translation import gettext_lazy as _
+from django.views.decorators.cache import never_cache
 
 from moonmining.app_settings import (
     MOONMINING_REPROCESSING_YIELD,
     MOONMINING_USE_REPROCESS_PRICING,
     MOONMINING_VOLUME_PER_MONTH,
 )
+from moonmining.audiences import legacy_refinery_scope
 from moonmining.constants import EveGroupId
 from moonmining.models import EveOreType, Moon, Refinery
 
@@ -29,25 +31,27 @@ def _previous_month(obj: dt.datetime) -> dt.datetime:
 
 @login_required()
 @permission_required(["moonmining.basic_access", "moonmining.reports_access"])
+@never_cache
 def reports(request):
     """Render reports view."""
     month_minus_1 = _previous_month(now())
     month_minus_2 = _previous_month(month_minus_1)
     month_minus_3 = _previous_month(month_minus_2)
     month_format = "%b '%y"
+    refineries = Refinery.objects.filter(
+        legacy_refinery_scope(request.user, "pk"), owner__is_enabled=True
+    )
     if (
-        Refinery.objects.filter(
-            owner__is_enabled=True, ledger_last_update_at__isnull=False
-        )
+        refineries.filter(ledger_last_update_at__isnull=False)
         .exclude(ledger_last_update_ok=True)
         .exists()
     ):
         ledger_last_updated = None
     else:
         try:
-            ledger_last_updated = Refinery.objects.filter(
-                owner__is_enabled=True
-            ).aggregate(Min("ledger_last_update_at"))["ledger_last_update_at__min"]
+            ledger_last_updated = refineries.aggregate(Min("ledger_last_update_at"))[
+                "ledger_last_update_at__min"
+            ]
         except KeyError:
             ledger_last_updated = None
     context = {
@@ -86,6 +90,7 @@ def _default_if_none(value, default):
 
 @login_required()
 @permission_required(["moonmining.basic_access", "moonmining.reports_access"])
+@never_cache
 def report_owned_value_data(request):
     """Render data view for owner value report."""
     moon_query = Moon.objects.select_related(
@@ -96,7 +101,9 @@ def report_owned_value_data(request):
         "refinery__owner",
         "refinery__owner__corporation",
         "refinery__owner__corporation__alliance",
-    ).filter(refinery__isnull=False)
+    ).filter(
+        legacy_refinery_scope(request.user, "refinery__pk"), refinery__isnull=False
+    )
     corporation_moons = {}
     for moon in moon_query.order_by("eve_moon__name"):
         corporation_name = moon.refinery.owner.name
@@ -166,6 +173,7 @@ def _default_if_false(value, default):
 
 @login_required()
 @permission_required(["moonmining.basic_access", "moonmining.reports_access"])
+@never_cache
 def report_user_mining_data(request):
     """Render data view for user mining report."""
     sum_volume = ExpressionWrapper(
@@ -178,6 +186,7 @@ def report_user_mining_data(request):
         output_field=FloatField(),
     )
     today = now()
+    ledger_scope = legacy_refinery_scope(request.user, "mining_ledger__refinery_id")
     months_1 = today.replace(day=1) - dt.timedelta(days=1)
     months_2 = months_1.replace(day=1) - dt.timedelta(days=1)
     months_3 = months_2.replace(day=1) - dt.timedelta(days=1)
@@ -187,7 +196,8 @@ def report_user_mining_data(request):
         .annotate(
             volume_month_0=Sum(
                 sum_volume,
-                filter=Q(
+                filter=ledger_scope
+                & Q(
                     mining_ledger__day__month=today.month,
                     mining_ledger__day__year=today.year,
                 ),
@@ -197,7 +207,8 @@ def report_user_mining_data(request):
         .annotate(
             volume_month_1=Sum(
                 sum_volume,
-                filter=Q(
+                filter=ledger_scope
+                & Q(
                     mining_ledger__day__month=months_1.month,
                     mining_ledger__day__year=months_1.year,
                 ),
@@ -207,7 +218,8 @@ def report_user_mining_data(request):
         .annotate(
             volume_month_2=Sum(
                 sum_volume,
-                filter=Q(
+                filter=ledger_scope
+                & Q(
                     mining_ledger__day__month=months_2.month,
                     mining_ledger__day__year=months_2.year,
                 ),
@@ -217,7 +229,8 @@ def report_user_mining_data(request):
         .annotate(
             volume_month_3=Sum(
                 sum_volume,
-                filter=Q(
+                filter=ledger_scope
+                & Q(
                     mining_ledger__day__month=months_3.month,
                     mining_ledger__day__year=months_3.year,
                 ),
@@ -227,7 +240,8 @@ def report_user_mining_data(request):
         .annotate(
             price_month_0=Sum(
                 sum_price,
-                filter=Q(
+                filter=ledger_scope
+                & Q(
                     mining_ledger__day__month=today.month,
                     mining_ledger__day__year=today.year,
                 ),
@@ -237,7 +251,8 @@ def report_user_mining_data(request):
         .annotate(
             price_month_1=Sum(
                 sum_price,
-                filter=Q(
+                filter=ledger_scope
+                & Q(
                     mining_ledger__day__month=months_1.month,
                     mining_ledger__day__year=months_1.year,
                 ),
@@ -247,7 +262,8 @@ def report_user_mining_data(request):
         .annotate(
             price_month_2=Sum(
                 sum_price,
-                filter=Q(
+                filter=ledger_scope
+                & Q(
                     mining_ledger__day__month=months_2.month,
                     mining_ledger__day__year=months_2.year,
                 ),
@@ -257,7 +273,8 @@ def report_user_mining_data(request):
         .annotate(
             price_month_3=Sum(
                 sum_price,
-                filter=Q(
+                filter=ledger_scope
+                & Q(
                     mining_ledger__day__month=months_3.month,
                     mining_ledger__day__year=months_3.year,
                 ),
@@ -299,16 +316,21 @@ def report_user_mining_data(request):
 
 @login_required()
 @permission_required(["moonmining.basic_access", "moonmining.reports_access"])
+@never_cache
 def report_user_uploaded_data(request) -> JsonResponse:
     """Render data view for user upload report."""
     data = list(
-        Moon.objects.values(
+        Moon.objects.filter(
+            legacy_refinery_scope(request.user, "refinery__pk", include_unowned=True)
+        )
+        .values(
             name=F("products_updated_by__profile__main_character__character_name"),
             corporation=F(
                 "products_updated_by__profile__main_character__corporation_name"
             ),
             state=F("products_updated_by__profile__state__name"),
-        ).annotate(num_moons=Count("eve_moon_id"))
+        )
+        .annotate(num_moons=Count("eve_moon_id"))
     )
     for row in data:
         if row["name"] is None:

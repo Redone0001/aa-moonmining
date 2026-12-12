@@ -14,8 +14,10 @@ from django.db.models import Case, F, OuterRef, Q, QuerySet, Subquery, Value, Wh
 from django.db.models.functions import Concat
 from django.http import HttpRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.decorators import method_decorator
 from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
+from django.views.decorators.cache import never_cache
 
 from allianceauth.eveonline.evelinks import dotlan
 from app_utils.views import link_html
@@ -26,6 +28,7 @@ from moonmining.app_settings import (
     MOONMINING_USE_REPROCESS_PRICING,
     MOONMINING_VOLUME_PER_MONTH,
 )
+from moonmining.audiences import legacy_refinery_scope
 from moonmining.forms import MoonScanForm
 from moonmining.helpers import user_perms_lookup
 from moonmining.models import Extraction, Moon, MoonProduct
@@ -42,6 +45,7 @@ class MoonsCategory(str, helpers.EnumToDict, Enum):
 
 
 # pylint: disable = too-many-ancestors
+@method_decorator(never_cache, name="dispatch")
 class MoonListJson(PermissionRequiredMixin, LoginRequiredMixin, BaseDatatableView):
     """A datatable view for rendering a moons list."""
 
@@ -97,6 +101,7 @@ class MoonListJson(PermissionRequiredMixin, LoginRequiredMixin, BaseDatatableVie
         )
         moon_query = (
             Moon.objects.selected_related_defaults()
+            .filter(legacy_refinery_scope(user, "refinery__pk", include_unowned=True))
             .annotate(extraction_pk=Subquery(current_extraction_qs.values("pk")[:1]))
             .annotate(
                 has_refinery=Case(
@@ -313,6 +318,7 @@ class MoonListJson(PermissionRequiredMixin, LoginRequiredMixin, BaseDatatableVie
 
 @login_required
 @permission_required("moonmining.basic_access")
+@never_cache
 def moons_fdd_data(request: HttpRequest, category: str) -> JsonResponse:
     """Provide lists for drop down fields."""
     qs = MoonListJson.initial_queryset(category=category, user=request.user)
@@ -401,9 +407,15 @@ def moons(request):
 
 @login_required
 @permission_required("moonmining.basic_access")
+@never_cache
 def moon_details(request, moon_pk: int):
     """Render moon details page."""
-    moon = get_object_or_404(Moon.objects.selected_related_defaults(), pk=moon_pk)
+    moon = get_object_or_404(
+        Moon.objects.selected_related_defaults().filter(
+            legacy_refinery_scope(request.user, "refinery__pk", include_unowned=True)
+        ),
+        pk=moon_pk,
+    )
     context = {
         "page_title": moon.name,
         "moon": moon,

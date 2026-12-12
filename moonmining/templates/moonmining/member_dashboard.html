@@ -1,0 +1,94 @@
+{% extends 'allianceauth/base-bs5.html' %}
+{% load i18n %}
+
+{% block page_title %}{% translate 'Mining Dashboard' %}{% endblock %}
+{% block header_nav_brand %}{% translate 'Moon Mining' %}{% endblock %}
+
+{% block header_nav_collapse_left %}
+    {% if perms.moonmining.basic_access %}
+        {% if perms.moonmining.extractions_access %}
+            <li class="nav-item"><a class="nav-link" href="{% url 'moonmining:extractions' %}">{% translate 'Extractions' %}</a></li>
+        {% endif %}
+        <li class="nav-item"><a class="nav-link" href="{% url 'moonmining:moons' %}">{% translate 'Moons' %}</a></li>
+        {% if perms.moonmining.reports_access %}
+            <li class="nav-item"><a class="nav-link" href="{% url 'moonmining:reports' %}">{% translate 'Reports' %}</a></li>
+        {% endif %}
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+    <h1 class="h3 mb-3">{% translate 'Mining Dashboard' %}</h1>
+
+    <nav aria-label="{% translate 'Extraction status' %}">
+        <ul class="nav nav-tabs mb-3">
+            {% for key, label in tabs.items %}
+                <li class="nav-item">
+                    <a class="nav-link{% if key == tab %} active{% endif %}" href="?view={{ key }}"{% if key == tab %} aria-current="page"{% endif %}>{{ label }}</a>
+                </li>
+            {% endfor %}
+        </ul>
+    </nav>
+
+    {% if tab == 'fractured' %}
+        <p class="text-body-secondary">{% translate 'These belts have spawned. Check in EVE for remaining ore.' %}</p>
+    {% endif %}
+    <div class="table-responsive">
+        <table class="table table-hover align-middle">
+            <thead>
+                <tr>
+                    <th scope="col">{% translate 'Moon and refinery' %}</th>
+                    <th scope="col">
+                        {% if tab == 'fractured' %}{% translate 'Fractured' %}
+                        {% elif tab == 'awaiting' %}{% translate 'Expected auto-fracture' %}
+                        {% else %}{% translate 'Chunk arrival' %}{% endif %}
+                    </th>
+                    <th scope="col">{% translate 'Ore' %}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for extraction in page %}
+                    <tr>
+                        <th scope="row">
+                            {% if extraction.refinery.moon %}
+                                <span class="d-block">{{ extraction.refinery.moon.eve_moon.name }}</span>
+                                <span class="small fw-normal text-body-secondary">{{ extraction.refinery.name }}</span>
+                            {% else %}
+                                {{ extraction.refinery.name }}
+                            {% endif %}
+                        </th>
+                        <td>
+                            {% if tab == 'fractured' %}
+                                <time datetime="{{ extraction.fractured_at|date:'c' }}">{{ extraction.fractured_at|date:'DATETIME_FORMAT' }}</time>
+                            {% elif tab == 'awaiting' %}
+                                <time datetime="{{ extraction.auto_fracture_at|date:'c' }}">{{ extraction.auto_fracture_at|date:'DATETIME_FORMAT' }}</time>
+                            {% else %}
+                                <time datetime="{{ extraction.chunk_arrival_at|date:'c' }}">{{ extraction.chunk_arrival_at|date:'DATETIME_FORMAT' }}</time>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% for product in extraction.dashboard_products %}
+                                <span class="badge rounded-pill border text-body fw-normal">{{ product.ore_type.name }}</span>
+                            {% empty %}
+                                <span class="text-body-secondary">{% translate 'Unknown' %}</span>
+                            {% endfor %}
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="3" class="py-4 text-body-secondary">{% translate 'No extractions in this view.' %}</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% if page.has_other_pages %}
+        <nav class="d-flex align-items-center gap-3" aria-label="{% translate 'Dashboard pages' %}">
+            {% if page.has_previous %}
+                <a class="btn btn-outline-secondary btn-sm" rel="prev" href="?view={{ tab }}&amp;page={{ page.previous_page_number }}">{% translate 'Previous' %}</a>
+            {% endif %}
+            <span class="small">{% blocktranslate with number=page.number total=page.paginator.num_pages %}Page {{ number }} of {{ total }}{% endblocktranslate %}</span>
+            {% if page.has_next %}
+                <a class="btn btn-outline-secondary btn-sm" rel="next" href="?view={{ tab }}&amp;page={{ page.next_page_number }}">{% translate 'Next' %}</a>
+            {% endif %}
+        </nav>
+    {% endif %}
+{% endblock %}

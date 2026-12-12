@@ -2,13 +2,14 @@
 
 from django.urls import path
 
-from moonmining.views import extractions, general, moons, reports
+from moonmining.views import extractions, general, member, moons, reports
 
 app_name = "moonmining"
 
 urlpatterns = [
     # general
     path("", general.index, name="index"),
+    path("dashboard", member.dashboard, name="member_dashboard"),
     path("add_owner", general.add_owner, name="add_owner"),
     path("modal_loader_body", general.modal_loader_body, name="modal_loader_body"),
     path("tests", general.tests, name="tests"),

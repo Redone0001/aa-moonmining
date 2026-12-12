@@ -5,21 +5,26 @@ from enum import Enum
 
 from django.contrib.auth.decorators import login_required, permission_required
 from django.db.models import (
+    Case,
     ExpressionWrapper,
     F,
     FloatField,
     IntegerField,
+    OuterRef,
     QuerySet,
+    Subquery,
     Sum,
     Value,
+    When,
 )
-from django.db.models.functions import Coalesce
-from django.http import HttpRequest, JsonResponse
+from django.db.models.functions import Coalesce, TruncDate
+from django.http import Http404, HttpRequest, JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.utils.html import format_html
-from django.utils.timezone import now
+from django.utils.timezone import get_default_timezone, now
 from django.utils.translation import gettext_lazy as _
+from django.views.decorators.cache import never_cache
 
 from allianceauth.eveonline.evelinks import dotlan
 from app_utils.views import link_html, yesno_str
@@ -31,8 +36,9 @@ from moonmining.app_settings import (
     MOONMINING_USE_REPROCESS_PRICING,
     MOONMINING_VOLUME_PER_MONTH,
 )
+from moonmining.audiences import legacy_refinery_scope
 from moonmining.constants import DATE_FORMAT, DATETIME_FORMAT
-from moonmining.models import Extraction
+from moonmining.models import Extraction, Refinery
 from moonmining.views._helpers import (
     fontawesome_modal_button_html,
     moon_details_button_html,
@@ -86,11 +92,20 @@ def extraction_details_button_html(extraction_pk: int) -> str:
 
 @login_required
 @permission_required(["moonmining.extractions_access", "moonmining.basic_access"])
+@never_cache
 def extractions_data(request: HttpRequest, category: str):
     """Render extraction data."""
+    try:
+        category = ExtractionsCategory(category)
+    except ValueError as ex:
+        raise Http404 from ex
     data = []
     can_see_ledger = request.user.has_perm("moonmining.view_moon_ledgers")
-    extractions_qs = _calc_extractions_qs(ExtractionsCategory(category))
+    current_time = now()
+    extractions_qs = _calc_extractions_qs(category).filter(
+        legacy_refinery_scope(request.user)
+    )
+    extractions_qs = _annotate_mined_value(extractions_qs)
     for extraction in extractions_qs:
         moon = extraction.refinery.moon
         moon_name = str(moon)
@@ -102,21 +117,9 @@ def extractions_data(request: HttpRequest, category: str):
             solar_system.eve_constellation.eve_region.name,
         )
 
-        if (
-            extraction.status == Extraction.Status.COMPLETED
-            and extraction.ledger.exists()
-        ):
-            mined_value = extraction.ledger.aggregate(Sum(F("total_price")))[
-                "total_price__sum"
-            ]
-            actions_html = (
-                extraction_ledger_button_html(extraction) + "&nbsp;"
-                if can_see_ledger
-                else ""
-            )
-        else:
-            actions_html = ""
-            mined_value = None
+        actions_html = ""
+        if can_see_ledger and extraction.mined_value is not None:
+            actions_html = extraction_ledger_button_html(extraction) + "&nbsp;"
 
         actions_html += extraction_details_button_html(extraction.pk)
         actions_html += "&nbsp;" + moon_details_button_html(extraction.refinery.moon)
@@ -143,7 +146,7 @@ def extractions_data(request: HttpRequest, category: str):
                 "labels": moon.labels_html(),
                 "volume": extraction.volume,
                 "value": extraction.value if extraction.value else None,
-                "mined_value": mined_value,
+                "mined_value": extraction.mined_value,
                 "details": actions_html,
                 "corporation_name": extraction.refinery.owner.name,
                 "alliance_name": extraction.refinery.owner.alliance_name,
@@ -152,12 +155,46 @@ def extractions_data(request: HttpRequest, category: str):
                 "constellation_name": solar_system.eve_constellation.name,
                 "rarity_class": moon.get_rarity_class_display(),
                 "is_jackpot_str": yesno_str(extraction.is_jackpot),
-                "is_ready": extraction.chunk_arrival_at <= now(),
+                "is_ready": extraction.chunk_arrival_at <= current_time,
                 "status": extraction.status,
                 "status_str": Extraction.Status(extraction.status).label,
             }
         )
     return JsonResponse(data, safe=False)
+
+
+def _annotate_mined_value(queryset: QuerySet[Extraction]) -> QuerySet[Extraction]:
+    """Read ledger totals in the list query using the same dates as Extraction.ledger."""
+    timezone = get_default_timezone()
+    ledger_total = (
+        Refinery.objects.filter(
+            pk=OuterRef("refinery_id"),
+            mining_ledger__day__range=(
+                OuterRef("ledger_start"),
+                OuterRef("ledger_end"),
+            ),
+        )
+        .values("pk")
+        .annotate(
+            total=Sum(
+                F("mining_ledger__quantity")
+                * Coalesce(F("mining_ledger__ore_type__extras__current_price"), 0.0),
+                output_field=FloatField(),
+            )
+        )
+        .values("total")
+    )
+    return queryset.alias(
+        ledger_start=TruncDate("chunk_arrival_at", tzinfo=timezone),
+        ledger_end=TruncDate(
+            F("chunk_arrival_at") + dt.timedelta(days=6), tzinfo=timezone
+        ),
+    ).annotate(
+        mined_value=Case(
+            When(status=Extraction.Status.COMPLETED, then=Subquery(ledger_total)),
+            output_field=FloatField(),
+        )
+    )
 
 
 def _calc_extractions_qs(category: ExtractionsCategory) -> QuerySet[Extraction]:
@@ -191,10 +228,13 @@ def _calc_extractions_qs(category: ExtractionsCategory) -> QuerySet[Extraction]:
 
 @login_required
 @permission_required(["moonmining.extractions_access", "moonmining.basic_access"])
+@never_cache
 def extraction_details(request, extraction_pk: int):
     """Render a details view for an extraction."""
     extraction = get_object_or_404(
-        Extraction.objects.annotate_volume().select_related(
+        Extraction.objects.filter(legacy_refinery_scope(request.user))
+        .annotate_volume()
+        .select_related(
             "refinery",
             "refinery__moon",
             "refinery__moon__eve_moon",
@@ -229,10 +269,11 @@ def extraction_details(request, extraction_pk: int):
         "moonmining.view_moon_ledgers",
     ]
 )
+@never_cache
 def extraction_ledger(request, extraction_pk: int):
     """Render extraction ledger page."""
     extraction = get_object_or_404(
-        Extraction.objects.all().select_related(
+        Extraction.objects.filter(legacy_refinery_scope(request.user)).select_related(
             "refinery",
             "refinery__moon",
             "refinery__moon__eve_moon__eve_planet__eve_solar_system",

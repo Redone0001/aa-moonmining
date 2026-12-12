@@ -8,6 +8,7 @@ from django.utils.translation import gettext_lazy as _
 
 from moonmining import tasks
 from moonmining.models import (
+    DiscordAlertDelivery,
     EveOreType,
     EveOreTypeExtras,
     Extraction,
@@ -19,7 +20,35 @@ from moonmining.models import (
     Notification,
     Owner,
     Refinery,
+    RefineryAudience,
 )
+
+
+@admin.register(RefineryAudience)
+class RefineryAudienceAdmin(admin.ModelAdmin):
+    list_display = (
+        "name",
+        "name_contains",
+        "group",
+        "future_hours",
+        "past_hours",
+        "webhook_key",
+    )
+    list_select_related = ("group",)
+
+
+@admin.register(DiscordAlertDelivery)
+class DiscordAlertDeliveryAdmin(admin.ModelAdmin):
+    list_display = ("notification", "status", "attempts", "retry_at", "updated_at")
+    list_filter = ("status",)
+    list_select_related = ("notification",)
+    ordering = ("-updated_at",)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
 
 
 class EveOreTypeExtrasInline(admin.StackedInline):

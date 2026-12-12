@@ -11,6 +11,7 @@ class General(models.Model):
         default_permissions = ()
         permissions = (
             ("basic_access", "Can access the moonmining app"),
+            ("view_member_dashboard", "Can view the member mining dashboard"),
             ("extractions_access", "Can access extractions and view owned moons"),
             ("reports_access", "Can access reports"),
             ("view_all_moons", "Can view all known moons"),

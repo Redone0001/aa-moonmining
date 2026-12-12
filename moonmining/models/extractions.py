@@ -138,6 +138,7 @@ class Extraction(models.Model):
     )
     # normal properties
     auto_fracture_at = models.DateTimeField(
+        db_index=True,
         help_text=_("When this extraction will be automatically fractured"),
     )
     canceled_at = models.DateTimeField(
@@ -155,7 +156,10 @@ class Extraction(models.Model):
         db_index=True, help_text=_("When this extraction is ready to be fractured")
     )
     fractured_at = models.DateTimeField(
-        null=True, default=None, help_text=_("When this extraction was fractured")
+        db_index=True,
+        null=True,
+        default=None,
+        help_text=_("When this extraction was fractured"),
     )
     fractured_by = models.ForeignKey(
         EveEntity,

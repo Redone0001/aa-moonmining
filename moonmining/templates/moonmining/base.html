@@ -8,6 +8,13 @@
 {% block header_nav_brand %}{% translate "Moon Mining" %}{% endblock %}
 
 {% block header_nav_collapse_left %}
+    {% if perms.moonmining.view_member_dashboard %}
+        <li class="nav-item">
+            <a class="nav-link {% navactive request 'moonmining:member_dashboard' %}" href="{% url 'moonmining:member_dashboard' %}">
+                {% translate 'Mining Dashboard' %}
+            </a>
+        </li>
+    {% endif %}
     {% if perms.moonmining.extractions_access %}
         <li class="nav-item">
             <a class="nav-link {% navactive request 'moonmining:extractions' %}" href="{% url 'moonmining:extractions' %}">
@@ -36,11 +43,13 @@
 {% endblock header_nav_collapse_left %}
 
 {% block header_nav_collapse_right %}
-    <li class="nav-item">
-        <a class="btn btn-success me-2" href="{% url 'moonmining:add_owner' %}" title="{% translate 'Add new corporation or update existing' %}">
-            <i class="fa-solid fa-plus"></i>&nbsp;Add Corporation
-        </a>
-    </li>
+    {% if perms.moonmining.add_refinery_owner %}
+        <li class="nav-item">
+            <a class="btn btn-success me-2" href="{% url 'moonmining:add_owner' %}" title="{% translate 'Add new corporation or update existing' %}">
+                <i class="fa-solid fa-plus"></i>&nbsp;{% translate 'Add Corporation' %}
+            </a>
+        </li>
+    {% endif %}
 {% endblock header_nav_collapse_right %}
 
 {% block header_nav_user_character_control %}

@@ -74,6 +74,9 @@ DEFAULT_FROM_EMAIL = ""
 # Add any custom settings below here. #
 #######################################
 
+# Exercise compatibility with pre-audience configurations in the upstream suite.
+MOONMINING_ENFORCE_REFINERY_AUDIENCES = False
+
 # workarounds to suppress warnings
 LOGGING = None
 STATICFILES_DIRS = []

@@ -17,7 +17,9 @@ class MoonMenu(MenuItemHook):
         )
 
     def render(self, request):
-        if request.user.has_perm("moonmining.basic_access"):
+        if request.user.has_perm("moonmining.basic_access") or request.user.has_perm(
+            "moonmining.view_member_dashboard"
+        ):
             return MenuItemHook.render(self, request)
         return ""
 
