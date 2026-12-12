@@ -238,6 +238,11 @@ channel the same read permissions as its Auth audience. The URL is stored in
 the Auth database. To change it, paste a replacement. To stop sending, tick
 **Remove webhook** and save.
 
+To ping roles in the destination server, paste their numeric IDs into **Discord
+role IDs**. Separate IDs with commas, spaces, or newlines. Each enabled event for
+the audience mentions those roles above the embed. Leave the field blank for
+alerts without pings. The roles must be mentionable in Discord.
+
 Existing webhook keys continue to use `MOONMINING_DISCORD_WEBHOOKS` until you
 replace or remove them in admin. Once every audience has moved, remove the legacy
 mapping from `local.py`.

@@ -12,7 +12,7 @@ def configured_audiences(*, for_alerts=False):
     if for_alerts:
         rules = rules.filter(name_contains__isnull=False)
     else:
-        rules = rules.defer("webhook_url")
+        rules = rules.defer("webhook_url", "discord_role_ids")
     return [rule for rule in rules if rule.is_catch_all or rule.name_contains.strip()]
 
 

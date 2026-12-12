@@ -1,6 +1,9 @@
 """Saved refinery audiences and Discord delivery records."""
 
+import re
+
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, RegexValidator
 from django.db import models
 from django.utils.translation import gettext_lazy as _
@@ -9,6 +12,20 @@ validate_discord_webhook_url = RegexValidator(
     regex=r"\Ahttps://discord\.com/api/(?:v[0-9]+/)?webhooks/[0-9]+/[A-Za-z0-9_-]+\Z",
     message=_("Enter an HTTPS Discord incoming webhook URL."),
 )
+
+
+def parse_discord_role_ids(value: str) -> list[str]:
+    """Return unique Discord role IDs in the order entered."""
+    role_ids = list(dict.fromkeys(value.replace(",", " ").split()))
+    if any(
+        not re.fullmatch(r"[1-9][0-9]{0,19}", role_id) or int(role_id) >= 2**64
+        for role_id in role_ids
+    ):
+        raise ValidationError(_("Enter numeric Discord role IDs only."))
+    # Each mention adds four markup characters, plus a space between mentions.
+    if len(role_ids) > 100 or sum(len(role_id) + 5 for role_id in role_ids) - 1 > 2000:
+        raise ValidationError(_("Too many role IDs for one Discord message."))
+    return role_ids
 
 
 class RefineryAudience(models.Model):
@@ -46,6 +63,15 @@ class RefineryAudience(models.Model):
     )
     webhook_url = models.CharField(
         max_length=255, blank=True, validators=[validate_discord_webhook_url]
+    )
+    discord_role_ids = models.CharField(
+        _("Discord role IDs"),
+        blank=True,
+        max_length=2000,
+        help_text=_(
+            "Enter role IDs separated by commas or spaces, or one per line. "
+            "Leave blank to send without pings."
+        ),
     )
     notify_finished = models.BooleanField(
         "Notify when the chunk arrives", default=False

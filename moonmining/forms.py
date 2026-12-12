@@ -7,7 +7,10 @@ from django.http import QueryDict
 from django.utils.translation import gettext_lazy as _
 
 from moonmining.models import EveOreType, OreRarityClass, RefineryAudience
-from moonmining.models.member import validate_discord_webhook_url
+from moonmining.models.member import (
+    parse_discord_role_ids,
+    validate_discord_webhook_url,
+)
 
 
 class MoonScanForm(forms.Form):
@@ -110,10 +113,12 @@ class RefineryAudienceAdminForm(forms.ModelForm):
             "group",
             "future_hours",
             "past_hours",
+            "discord_role_ids",
             "notify_finished",
             "notify_laser_fired",
             "notify_auto_fracture",
         )
+        widgets = {"discord_role_ids": forms.Textarea(attrs={"rows": 2})}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -128,6 +133,10 @@ class RefineryAudienceAdminForm(forms.ModelForm):
         if marker == "*" and self.instance.name_contains != "*":
             return None
         return marker
+
+    def clean_discord_role_ids(self):
+        """Store role IDs one per line for easy editing."""
+        return "\n".join(parse_discord_role_ids(self.cleaned_data["discord_role_ids"]))
 
     def clean(self):
         cleaned_data = super().clean()
@@ -159,6 +168,11 @@ class RefineryAudienceAdminForm(forms.ModelForm):
         ):
             self.add_error(
                 "new_webhook_url", _("Remove the webhook for a catch-all rule.")
+            )
+        if cleaned_data.get("discord_role_ids"):
+            self.add_error(
+                "discord_role_ids",
+                _("Clear the Discord role IDs for a catch-all rule."),
             )
 
     def save(self, commit=True):

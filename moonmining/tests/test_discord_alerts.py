@@ -77,6 +77,10 @@ class TestDiscordAlerts(TestCase):
         "moonmining.discord_alerts.requests.post", return_value=Mock(status_code=200)
     )
     def test_routes_only_enabled_recent_events_to_their_own_audience(self, post):
+        role_ids = ["123456789012345678", "987654321098765432"]
+        RefineryAudience.objects.filter(name="Public").update(
+            discord_role_ids="\n".join(role_ids)
+        )
         RefineryAudience.objects.create(
             name="All refineries for admins",
             name_contains=None,
@@ -112,8 +116,60 @@ class TestDiscordAlerts(TestCase):
         self.assertIn(
             "Automatic fracture", calls[2].kwargs["json"]["embeds"][0]["title"]
         )
+        for call in calls[:2]:
+            payload = call.kwargs["json"]
+            self.assertEqual(
+                payload["content"], "<@&123456789012345678> <@&987654321098765432>"
+            )
+            self.assertEqual(
+                payload["allowed_mentions"], {"parse": [], "roles": role_ids}
+            )
         self.assertEqual(calls[2].kwargs["json"]["allowed_mentions"], {"parse": []})
+        self.assertNotIn("content", calls[2].kwargs["json"])
         self.assertEqual(DiscordAlertDelivery.objects.filter(status="sent").count(), 3)
+
+    @patch("moonmining.discord_alerts.requests.post")
+    def test_role_changes_are_applied_to_the_next_alert_in_a_batch(self, post):
+        first_id = "123456789012345678"
+        second_id = "987654321098765432"
+        audience = RefineryAudience.objects.filter(name="Public")
+        audience.update(discord_role_ids=first_id)
+        event_type = NotificationType.MOONMINING_LASER_FIRED
+        self.event(self.public, event_type, age_minutes=2)
+        self.event(self.public, event_type)
+
+        def change_role(*args, **kwargs):
+            audience.update(discord_role_ids=second_id)
+            return Mock(status_code=200)
+
+        post.side_effect = change_role
+        deliver_alerts()
+
+        self.assertEqual(
+            [
+                call.kwargs["json"]["allowed_mentions"]["roles"]
+                for call in post.call_args_list
+            ],
+            [[first_id], [second_id]],
+        )
+
+    @patch(
+        "moonmining.discord_alerts.requests.post", return_value=Mock(status_code=200)
+    )
+    def test_invalid_stored_role_ids_send_embed_without_pings(self, post):
+        RefineryAudience.objects.filter(name="Private").update(
+            discord_role_ids="123456789012345678, @here"
+        )
+        self.event(self.private, NotificationType.MOONMINING_AUTOMATIC_FRACTURE)
+
+        with self.assertLogs("moonmining.discord_alerts", level="WARNING"):
+            deliver_alerts()
+
+        post.assert_called_once()
+        self.assertEqual(
+            post.call_args.kwargs["json"]["allowed_mentions"], {"parse": []}
+        )
+        self.assertNotIn("content", post.call_args.kwargs["json"])
 
     @patch("moonmining.discord_alerts.requests.post")
     def test_retries_rate_limits_and_prevents_replay_after_unconfirmed_send(self, post):

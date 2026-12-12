@@ -95,6 +95,55 @@ class TestRefineryAudienceAdmin(TestCase):
         self.assertContains(response, "Enter an HTTPS Discord incoming webhook URL.")
         self.assertFalse(RefineryAudience.objects.exists())
 
+    def test_saves_and_clears_discord_role_ids(self):
+        first_id = "123456789012345678"
+        second_id = "987654321098765432"
+        add = reverse("admin:moonmining_refineryaudience_add")
+        response = self.client.post(
+            add,
+            self.form_data
+            | {
+                "new_webhook_url": self.WEBHOOK,
+                "discord_role_ids": f"{first_id}, {second_id}\n{first_id}",
+            },
+        )
+        self.assertEqual(response.status_code, HTTPStatus.FOUND)
+        audience = RefineryAudience.objects.get(name="Public")
+        self.assertEqual(audience.discord_role_ids, f"{first_id}\n{second_id}")
+        change = reverse("admin:moonmining_refineryaudience_change", args=[audience.pk])
+        self.assertContains(self.client.get(change), f"{first_id}\n{second_id}")
+
+        response = self.client.post(change, self.form_data | {"discord_role_ids": ""})
+
+        self.assertEqual(response.status_code, HTTPStatus.FOUND)
+        audience.refresh_from_db()
+        self.assertEqual(audience.discord_role_ids, "")
+        self.assertEqual(audience.webhook_url, self.WEBHOOK)
+
+    def test_rejects_invalid_discord_role_ids_and_lists_that_exceed_message_limits(
+        self,
+    ):
+        add = reverse("admin:moonmining_refineryaudience_add")
+        for value, error in (
+            ("123456789012345678, @everyone", "Enter numeric Discord role IDs only."),
+            ("<@&123456789012345678>", "Enter numeric Discord role IDs only."),
+            ("18446744073709551616", "Enter numeric Discord role IDs only."),
+            (
+                " ".join(str(role_id) for role_id in range(1, 102)),
+                "Too many role IDs for one Discord message.",
+            ),
+            (
+                " ".join(str(10**19 + index) for index in range(81)),
+                "Too many role IDs for one Discord message.",
+            ),
+        ):
+            with self.subTest(value=value):
+                response = self.client.post(
+                    add, self.form_data | {"discord_role_ids": value}
+                )
+                self.assertContains(response, error)
+                self.assertFalse(RefineryAudience.objects.exists())
+
     def test_staff_with_view_permission_sees_status_without_the_token(self):
         audience = RefineryAudience.objects.create(
             name="Public", name_contains="Public", webhook_url=self.WEBHOOK
@@ -122,6 +171,10 @@ class TestRefineryAudienceAdmin(TestCase):
         self.assertContains(
             self.client.post(add, data | {"new_webhook_url": self.WEBHOOK}),
             "Remove the webhook for a catch-all rule.",
+        )
+        self.assertContains(
+            self.client.post(add, data | {"discord_role_ids": "123456789012345678"}),
+            "Clear the Discord role IDs for a catch-all rule.",
         )
         self.assertContains(
             self.client.post(add, data | {"name_contains": ""}),

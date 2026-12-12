@@ -13,7 +13,10 @@ from django.utils.timezone import now
 
 from moonmining.audiences import audience_refineries, configured_audiences
 from moonmining.models import DiscordAlertDelivery, Notification, NotificationType
-from moonmining.models.member import validate_discord_webhook_url
+from moonmining.models.member import (
+    parse_discord_role_ids,
+    validate_discord_webhook_url,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -65,8 +68,11 @@ def deliver_alerts():
             or webhook in rate_limited_webhooks
         ):
             continue
-        refinery = _current_refinery(notification, structure_id, audience, webhook)
-        if refinery is not None and _deliver(notification, refinery, webhook):
+        target = _current_target(notification, structure_id, audience, webhook)
+        if target is None:
+            continue
+        refinery, role_ids = target
+        if _deliver(notification, refinery, webhook, role_ids):
             rate_limited_webhooks.add(webhook)
 
 
@@ -100,7 +106,7 @@ def _configured_targets():
     return targets, enabled_events
 
 
-def _current_refinery(notification, structure_id, expected_audience, webhook):
+def _current_target(notification, structure_id, expected_audience, webhook):
     # A previous delivery may have taken long enough for a rename or rule change.
     audiences = configured_audiences(for_alerts=True)
     audience = next(
@@ -114,12 +120,13 @@ def _current_refinery(notification, structure_id, expected_audience, webhook):
         or not getattr(audience, flag)
     ):
         return None
-    return (
+    refinery = (
         audience_refineries(audience, audiences)
         .filter(pk=structure_id, owner_id=notification.owner_id)
         .select_related("moon__eve_moon")
         .first()
     )
+    return (refinery, audience.discord_role_ids) if refinery is not None else None
 
 
 def _structure_id(details):
@@ -156,7 +163,7 @@ def _claim(notification):
     return None
 
 
-def _deliver(notification, refinery, webhook):
+def _deliver(notification, refinery, webhook, configured_role_ids):
     """Return whether Discord rate-limited the destination."""
     delivery = _claim(notification)
     if delivery is None:
@@ -177,6 +184,15 @@ def _deliver(notification, refinery, webhook):
             }
         ],
     }
+    try:
+        role_ids = parse_discord_role_ids(configured_role_ids)
+    except ValidationError:
+        logger.warning("Ignoring invalid Discord role IDs for refinery %s", refinery.pk)
+    else:
+        if role_ids:
+            payload["content"] = " ".join(f"<@&{role_id}>" for role_id in role_ids)
+            payload["allowed_mentions"]["roles"] = role_ids
+
     status = DiscordAlertDelivery.Status
     delivery.status = status.FAILED
     rate_limited = False

@@ -60,6 +60,7 @@ class RefineryAudienceAdmin(admin.ModelAdmin):
                     "webhook_status",
                     "new_webhook_url",
                     "remove_webhook",
+                    "discord_role_ids",
                     "notify_finished",
                     "notify_laser_fired",
                     "notify_auto_fracture",
