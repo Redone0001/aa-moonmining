@@ -1,0 +1,44 @@
+{% load i18n %}
+
+<form method="get" class="position-relative d-flex flex-wrap gap-2 align-items-end mb-3">
+    <input type="hidden" name="view" value="{{ tab }}">
+    <div style="max-width: 100%; min-width: 0;">
+        <label for="{{ filters.audience.id_for_label }}" class="form-label small mb-1">{{ filters.audience.label }}</label>
+        {{ filters.audience }}
+    </div>
+    <div>
+        <label for="{{ filters.timeframe.id_for_label }}" class="form-label small mb-1">{{ filters.timeframe.label }}</label>
+        {{ filters.timeframe }}
+    </div>
+    <details>
+        <summary class="btn btn-sm btn-outline-secondary dropdown-toggle">
+            {% if selected_ores %}
+                {% blocktranslate count count=selected_ores|length %}{{ count }} ore filter{% plural %}{{ count }} ore filters{% endblocktranslate %}
+            {% else %}
+                {% translate 'All ores' %}
+            {% endif %}
+        </summary>
+        <div class="position-absolute start-0 top-100 z-3 mt-1 bg-body border rounded shadow-sm p-3 overflow-auto" style="width: 24rem; max-width: 100%; max-height: 20rem;">
+            {% for group, choices in filters.ore.field.choices %}
+                <fieldset class="mb-2">
+                    <legend class="visually-hidden">{{ group }}</legend>
+                    {% for value, label in choices %}
+                        <div class="form-check{% if not forloop.first %} ms-3{% endif %}">
+                            <input class="form-check-input" type="checkbox" name="ore" value="{{ value }}" id="moon-ore-{{ value }}"{% if value in selected_ores %} checked{% endif %}>
+                            <label class="form-check-label{% if forloop.first %} fw-semibold{% endif %}" for="moon-ore-{{ value }}">{{ label }}</label>
+                        </div>
+                    {% endfor %}
+                </fieldset>
+            {% empty %}
+                <span class="text-body-secondary">{% translate 'No ore types are available.' %}</span>
+            {% endfor %}
+        </div>
+    </details>
+    <button type="submit" class="btn btn-sm btn-primary">{% translate 'Apply filters' %}</button>
+    {% if filter_query or filters.errors %}
+        <a class="btn btn-sm btn-outline-secondary" href="?view={{ tab }}">{% translate 'Clear' %}</a>
+    {% endif %}
+</form>
+{% if filters.errors %}
+    <p class="text-danger" role="alert">{% translate 'A selected filter is unavailable. Choose from the available filters.' %}</p>
+{% endif %}

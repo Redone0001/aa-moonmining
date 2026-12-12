@@ -1,9 +1,12 @@
 """Forms."""
 
+from collections import defaultdict
+
 from django import forms
+from django.http import QueryDict
 from django.utils.translation import gettext_lazy as _
 
-from moonmining.models import RefineryAudience
+from moonmining.models import EveOreType, OreRarityClass, RefineryAudience
 from moonmining.models.member import validate_discord_webhook_url
 
 
@@ -11,6 +14,75 @@ class MoonScanForm(forms.Form):
     """A form for moon scanning."""
 
     scan = forms.CharField(widget=forms.Textarea)
+
+
+class MemberDashboardFilters(forms.Form):
+    """Validate filters against visible audiences and the local EVE ore catalog."""
+
+    audience = forms.ChoiceField(
+        label=_("Audience"),
+        required=False,
+        widget=forms.Select(attrs={"class": "form-select form-select-sm"}),
+    )
+    timeframe = forms.TypedChoiceField(
+        label=_("Timeframe"),
+        required=False,
+        choices=[("", _("Max")), ("24", _("24h")), ("48", _("48h"))],
+        coerce=int,
+        empty_value=None,
+        widget=forms.Select(attrs={"class": "form-select form-select-sm"}),
+    )
+    ore = forms.MultipleChoiceField(required=False)
+
+    def __init__(self, data, audiences, **kwargs):
+        super().__init__(data, **kwargs)
+        self.fields["audience"].choices = [("", _("All audiences"))] + [
+            (str(audience.pk), audience.name) for audience in audiences
+        ]
+        self.ore_ids_by_choice = {}
+        self.fields["ore"].choices = self._ore_choices()
+
+    def _ore_choices(self):
+        by_rarity = defaultdict(list)
+        ores = EveOreType.objects.order_by("name", "pk").values_list(
+            "pk", "name", "eve_group_id"
+        )
+        for ore_id, name, group_id in ores:
+            by_rarity[OreRarityClass.from_eve_group_id(group_id)].append((ore_id, name))
+
+        groups = []
+        for rarity, members in sorted(by_rarity.items(), reverse=True):
+            group_key = f"rarity-{rarity.value}"
+            group_label = (
+                _("R%(rarity)s ores") % {"rarity": rarity.value}
+                if rarity
+                else _("Other ores")
+            )
+            self.ore_ids_by_choice[group_key] = {ore_id for ore_id, _ in members}
+            choices = [(group_key, group_label)]
+            for ore_id, name in members:
+                self.ore_ids_by_choice[str(ore_id)] = {ore_id}
+                choices.append((str(ore_id), name))
+            groups.append((group_label, choices))
+        return groups
+
+    def selected_ore_ids(self):
+        """Expand selected groups and individual ores into a single set of IDs."""
+        return set().union(
+            *(
+                self.ore_ids_by_choice[choice]
+                for choice in self.cleaned_data.get("ore", [])
+            )
+        )
+
+    def query_string(self):
+        """Preserve validated filter choices in tab and pagination links."""
+        query = QueryDict(mutable=True)
+        for field in ("audience", "timeframe"):
+            if value := self.cleaned_data.get(field):
+                query[field] = value
+        query.setlist("ore", self.cleaned_data.get("ore", []))
+        return query.urlencode()
 
 
 class RefineryAudienceAdminForm(forms.ModelForm):

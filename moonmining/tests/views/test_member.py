@@ -118,6 +118,70 @@ class TestMemberDashboard(TestCase):
         self.assertContains(response, f'href="{path}"')
         self.assertNotContains(response, f'href="{path}" aria-current="page"')
 
+    def test_dashboard_audience_filter_respects_current_group_memberships(self):
+        public = self.add_extraction("Public near", 2)
+        private = self.add_extraction("Private near", 2)
+        self.add_extraction("Public Private conflict", 2)
+        public_id = RefineryAudience.objects.get(name="Public").pk
+        private_id = RefineryAudience.objects.get(name="Private").pk
+        self.client.force_login(self.member)
+        path = reverse("moonmining:member_dashboard")
+
+        response = self.client.get(path)
+        self.assertContains(response, "All audiences")
+        self.assertNotContains(response, f'<option value="{private_id}">Private')
+        response = self.client.get(path, {"audience": private_id})
+        self.assertFalse(response.context["page"].object_list)
+        self.assertContains(response, "A selected filter is unavailable.")
+
+        self.member.groups.add(self.admins)
+        response = self.client.get(path)
+        self.assertContains(response, f'<option value="{private_id}">Private')
+        self.assertEqual(list(response.context["page"]), [public, private])
+        for audience_id, expected in ((public_id, public), (private_id, private)):
+            with self.subTest(audience_id=audience_id):
+                response = self.client.get(path, {"audience": audience_id})
+                self.assertEqual(list(response.context["page"]), [expected])
+
+        self.member.groups.remove(self.admins)
+        response = self.client.get(path, {"audience": private_id})
+        self.assertFalse(response.context["page"].object_list)
+
+    def test_dashboard_timeframe_narrows_each_tabs_existing_window(self):
+        RefineryAudience.objects.filter(name="Public").update(
+            future_hours=72, past_hours=72
+        )
+        self.client.force_login(self.member)
+        path = reverse("moonmining:member_dashboard")
+        rows_by_tab = {"upcoming": [], "awaiting": [], "fractured": []}
+        for hours in (2, 32, 60, 80):
+            hours_ago = self.current_time - timedelta(hours=hours)
+            rows_by_tab["upcoming"].append(
+                self.add_extraction("Public upcoming", hours)
+            )
+            rows_by_tab["awaiting"].append(
+                self.add_extraction(
+                    "Public awaiting",
+                    -hours,
+                    auto_fracture_at=self.current_time + timedelta(hours=3),
+                )
+            )
+            rows_by_tab["fractured"].append(
+                self.add_extraction("Public fractured", -85, fractured_at=hours_ago)
+            )
+
+        for tab, rows in rows_by_tab.items():
+            for timeframe, limit in (
+                ("", 4 if tab == "awaiting" else 3),
+                ("24", 1),
+                ("48", 2),
+            ):
+                with self.subTest(tab=tab, timeframe=timeframe):
+                    response = self.client.get(
+                        path, {"view": tab, "timeframe": timeframe}
+                    )
+                    self.assertEqual(set(response.context["page"]), set(rows[:limit]))
+
     def test_catch_all_shows_all_enabled_refineries_to_its_group_within_its_window(
         self,
     ):
@@ -186,6 +250,68 @@ class TestMemberDashboard(TestCase):
         self.assertEqual(len(self.client.get(path).context["page"]), 25)
         self.assertEqual(len(self.client.get(path, {"page": 2}).context["page"]), 1)
 
+        ore = EveOreTypeFactory(
+            name="Xenotime", eve_group__id=EveGroupId.EXCEPTIONAL_MOON_ASTEROIDS
+        )
+        MoonProductFactory(moon=scheduled.refinery.moon, ore_type=ore, amount=1)
+        audience_id = RefineryAudience.objects.get(name="Public").pk
+        filters = {
+            "audience": audience_id,
+            "timeframe": "24",
+            "ore": ["rarity-64", ore.pk],
+        }
+        response = self.client.get(path, filters)
+        query = f"audience={audience_id}&amp;timeframe=24&amp;ore=rarity-64&amp;ore={ore.pk}"
+        self.assertContains(response, f'href="?view=awaiting&amp;{query}"')
+        self.assertContains(response, f'href="?view=upcoming&amp;{query}&amp;page=2"')
+        response = self.client.get(path, {**filters, "page": 2})
+        self.assertEqual(len(response.context["page"]), 1)
+        self.assertContains(response, f'href="?view=upcoming&amp;{query}&amp;page=1"')
+
+    def test_dashboard_ore_filter_matches_any_selected_ore_in_the_displayed_source(
+        self,
+    ):
+        xenotime = EveOreTypeFactory(
+            name="Xenotime", eve_group__id=EveGroupId.EXCEPTIONAL_MOON_ASTEROIDS
+        )
+        monazite = EveOreTypeFactory(
+            name="Monazite", eve_group__id=EveGroupId.EXCEPTIONAL_MOON_ASTEROIDS
+        )
+        bitumens = EveOreTypeFactory(
+            name="Bitumens", eve_group__id=EveGroupId.UBIQUITOUS_MOON_ASTEROIDS
+        )
+        recorded = self.add_extraction("Public recorded", 1)
+        surveyed = self.add_extraction("Public surveyed", 2)
+        common = self.add_extraction("Public common ore", 3)
+        private = self.add_extraction("Private recorded", 4)
+        for extraction, ore, volume in (
+            (recorded, xenotime, 10),
+            (recorded, monazite, 5),
+            (surveyed, xenotime, 0),
+            (common, bitumens, 10),
+            (private, xenotime, 10),
+        ):
+            ExtractionProductFactory(extraction=extraction, ore_type=ore, volume=volume)
+        for extraction, ore in ((recorded, bitumens), (surveyed, monazite)):
+            MoonProductFactory(moon=extraction.refinery.moon, ore_type=ore, amount=1)
+
+        self.client.force_login(self.member)
+        path = reverse("moonmining:member_dashboard")
+        for choices, expected in (
+            (["rarity-64"], [recorded, surveyed]),
+            ([xenotime.pk], [recorded]),
+            ([bitumens.pk], [common]),
+            ([xenotime.pk, bitumens.pk], [recorded, common]),
+            (["rarity-64", bitumens.pk], [recorded, surveyed, common]),
+        ):
+            with self.subTest(choices=choices):
+                response = self.client.get(path, {"ore": choices})
+                self.assertEqual(list(response.context["page"]), expected)
+        self.assertContains(
+            response, 'value="rarity-64" id="moon-ore-rarity-64" checked'
+        )
+        self.assertContains(response, "R64 ores</label>")
+
     def test_dashboard_shows_volume_shares_using_existing_rarity_colors(self):
         extraction = self.add_extraction("Public Harbor", 1)
         self.add_extraction("Public unscanned", 2)
@@ -216,7 +342,7 @@ class TestMemberDashboard(TestCase):
         self.assertContains(response, ">62.5%</strong>")
         self.assertContains(response, ">37.5%</strong>")
         self.assertContains(response, ">Unknown</span>")
-        self.assertNotContains(response, "Cobaltite")
+        self.assertNotContains(response, "<span>Cobaltite")
 
     def test_dashboard_prefetches_moon_estimates_for_rows_without_recorded_volumes(
         self,

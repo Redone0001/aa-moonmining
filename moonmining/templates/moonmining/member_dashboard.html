@@ -19,12 +19,13 @@
 
 {% block content %}
     <h1 class="h3 mb-3">{% translate 'Mining Dashboard' %}</h1>
+    {% include 'moonmining/partials/member_dashboard_filters.html' %}
 
     <nav aria-label="{% translate 'Extraction status' %}">
         <ul class="nav nav-tabs mb-3">
             {% for key, label in tabs.items %}
                 <li class="nav-item">
-                    <a class="nav-link{% if key == tab %} active{% endif %}" href="?view={{ key }}"{% if key == tab %} aria-current="page"{% endif %}>{{ label }}</a>
+                    <a class="nav-link{% if key == tab %} active{% endif %}" href="?view={{ key }}{% if filter_query %}&amp;{{ filter_query }}{% endif %}"{% if key == tab %} aria-current="page"{% endif %}>{{ label }}</a>
                 </li>
             {% endfor %}
         </ul>
@@ -99,11 +100,11 @@
     {% if page.has_other_pages %}
         <nav class="d-flex align-items-center gap-3" aria-label="{% translate 'Dashboard pages' %}">
             {% if page.has_previous %}
-                <a class="btn btn-outline-secondary btn-sm" rel="prev" href="?view={{ tab }}&amp;page={{ page.previous_page_number }}">{% translate 'Previous' %}</a>
+                <a class="btn btn-outline-secondary btn-sm" rel="prev" href="?view={{ tab }}{% if filter_query %}&amp;{{ filter_query }}{% endif %}&amp;page={{ page.previous_page_number }}">{% translate 'Previous' %}</a>
             {% endif %}
             <span class="small">{% blocktranslate with number=page.number total=page.paginator.num_pages %}Page {{ number }} of {{ total }}{% endblocktranslate %}</span>
             {% if page.has_next %}
-                <a class="btn btn-outline-secondary btn-sm" rel="next" href="?view={{ tab }}&amp;page={{ page.next_page_number }}">{% translate 'Next' %}</a>
+                <a class="btn btn-outline-secondary btn-sm" rel="next" href="?view={{ tab }}{% if filter_query %}&amp;{{ filter_query }}{% endif %}&amp;page={{ page.next_page_number }}">{% translate 'Next' %}</a>
             {% endif %}
         </nav>
     {% endif %}

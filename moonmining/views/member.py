@@ -2,10 +2,11 @@
 
 from datetime import timedelta
 from math import inf
+from sys import float_info
 
 from django.contrib.auth.decorators import login_required, permission_required
 from django.core.paginator import Paginator
-from django.db.models import Prefetch, Q, prefetch_related_objects
+from django.db.models import Exists, OuterRef, Prefetch, Q, prefetch_related_objects
 from django.shortcuts import render
 from django.utils.timezone import now
 from django.utils.translation import gettext_lazy as _
@@ -13,6 +14,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
 
 from moonmining.audiences import audience_refineries, user_audiences
+from moonmining.forms import MemberDashboardFilters
 from moonmining.models import Extraction, ExtractionProduct, MoonProduct
 
 TABS = {
@@ -65,9 +67,8 @@ def _load_ore_distributions(extractions):
         extraction.ore_distribution_estimated = bool(extraction.ore_distribution)
 
 
-def dashboard_extractions(user, tab, current_time):
+def dashboard_extractions(audiences, allowed, tab, current_time):
     """Apply each audience's time window only to its own refineries."""
-    audiences, allowed = user_audiences(user)
     scope = Q(pk__in=[])
     for audience in allowed:
         refineries = audience_refineries(audience, audiences).values("pk")
@@ -105,6 +106,34 @@ def dashboard_extractions(user, tab, current_time):
     )
 
 
+def _filter_extractions(queryset, filters, tab, current_time):
+    if hours := filters.cleaned_data["timeframe"]:
+        window = timedelta(hours=hours)
+        if tab == "upcoming":
+            queryset = queryset.filter(chunk_arrival_at__lte=current_time + window)
+        elif tab == "awaiting":
+            queryset = queryset.filter(chunk_arrival_at__gte=current_time - window)
+        else:
+            queryset = queryset.filter(fractured_at__gte=current_time - window)
+
+    if ore_ids := filters.selected_ore_ids():
+        # Match the ore source used by the distribution bar.
+        recorded = ExtractionProduct.objects.filter(
+            extraction_id=OuterRef("pk"), volume__gt=0, volume__lte=float_info.max
+        )
+        matching_scan = MoonProduct.objects.filter(
+            moon_id=OuterRef("refinery__moon_id"),
+            amount__gt=0,
+            amount__lte=float_info.max,
+            ore_type_id__in=ore_ids,
+        )
+        queryset = queryset.filter(
+            Exists(recorded.filter(ore_type_id__in=ore_ids))
+            | (~Exists(recorded) & Exists(matching_scan))
+        )
+    return queryset
+
+
 @login_required
 @permission_required("moonmining.view_member_dashboard", raise_exception=True)
 @require_safe
@@ -114,17 +143,28 @@ def dashboard(request):
     tab = request.GET.get("view", "upcoming")
     if tab not in TABS:
         tab = "upcoming"
-    queryset = (
-        dashboard_extractions(request.user, tab, now())
-        .select_related("refinery", "refinery__moon__eve_moon")
-        .prefetch_related(
-            Prefetch(
-                "products",
-                queryset=ExtractionProduct.objects.select_related("ore_type").order_by(
-                    "ore_type__name"
-                ),
-                to_attr="dashboard_products",
-            )
+    current_time = now()
+    audiences, allowed = user_audiences(request.user)
+    filters = MemberDashboardFilters(request.GET, allowed)
+    queryset = Extraction.objects.none()
+    if filters.is_valid():
+        if audience_id := filters.cleaned_data["audience"]:
+            allowed = [rule for rule in allowed if str(rule.pk) == audience_id]
+        queryset = _filter_extractions(
+            dashboard_extractions(audiences, allowed, tab, current_time),
+            filters,
+            tab,
+            current_time,
+        )
+    queryset = queryset.select_related(
+        "refinery", "refinery__moon__eve_moon"
+    ).prefetch_related(
+        Prefetch(
+            "products",
+            queryset=ExtractionProduct.objects.select_related("ore_type").order_by(
+                "ore_type__name"
+            ),
+            to_attr="dashboard_products",
         )
     )
     page = Paginator(queryset, 25).get_page(request.GET.get("page"))
@@ -136,5 +176,8 @@ def dashboard(request):
             "tab": tab,
             "tabs": TABS,
             "page": page,
+            "filters": filters,
+            "filter_query": filters.query_string(),
+            "selected_ores": filters.cleaned_data.get("ore", []),
         },
     )

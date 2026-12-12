@@ -222,6 +222,13 @@ The ore bar shows each recorded ore's share of the total extraction volume and
 uses the same rarity colors as the moon list. When recorded volumes are missing,
 it shows an estimate based on the saved moon composition.
 
+Use the filters above the tabs to choose an audience you can access, a timeframe,
+or ores. **All audiences** and **Max** use your assigned audiences and their
+configured time windows. **24h** and **48h** count forward from now for upcoming
+arrivals and backward from now for arrived or fractured chunks. Select any
+combination of rarity groups and individual ores to find extractions containing
+at least one of them.
+
 ### Discord alerts
 
 In **Django admin → Moon Mining → Refinery audiences**, edit an audience and paste
