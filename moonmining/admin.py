@@ -4,9 +4,12 @@
 
 from django.contrib import admin
 from django.core.exceptions import ObjectDoesNotExist
+from django.utils.decorators import method_decorator
 from django.utils.translation import gettext_lazy as _
+from django.views.decorators.debug import sensitive_post_parameters
 
 from moonmining import tasks
+from moonmining.forms import RefineryAudienceAdminForm
 from moonmining.models import (
     DiscordAlertDelivery,
     EveOreType,
@@ -26,15 +29,68 @@ from moonmining.models import (
 
 @admin.register(RefineryAudience)
 class RefineryAudienceAdmin(admin.ModelAdmin):
+    form = RefineryAudienceAdminForm
     list_display = (
         "name",
         "name_contains",
         "group",
         "future_hours",
         "past_hours",
-        "webhook_key",
+        "webhook_status",
     )
     list_select_related = ("group",)
+    readonly_fields = ("webhook_status",)
+    fieldsets = (
+        (
+            None,
+            {
+                "fields": (
+                    "name",
+                    "name_contains",
+                    "group",
+                    "future_hours",
+                    "past_hours",
+                )
+            },
+        ),
+        (
+            _("Discord alerts"),
+            {
+                "fields": (
+                    "webhook_status",
+                    "new_webhook_url",
+                    "remove_webhook",
+                    "notify_finished",
+                    "notify_laser_fired",
+                    "notify_auto_fracture",
+                ),
+            },
+        ),
+    )
+
+    @admin.display(description=_("Webhook destination"))
+    def webhook_status(self, obj):
+        if obj and obj.webhook_url:
+            return _("Saved in admin")
+        if obj and obj.webhook_key:
+            return _("Legacy settings key")
+        return _("No webhook configured")
+
+    @method_decorator(sensitive_post_parameters("new_webhook_url"))
+    def changeform_view(self, request, object_id=None, form_url="", extra_context=None):
+        return super().changeform_view(request, object_id, form_url, extra_context)
+
+    def save_model(self, request, obj, form, change):
+        if not change:
+            super().save_model(request, obj, form, change)
+            return
+
+        webhook_fields = {"new_webhook_url", "remove_webhook"}
+        changed_fields = set(form.changed_data)
+        update_fields = changed_fields - webhook_fields
+        if changed_fields & webhook_fields:
+            update_fields.update({"webhook_url", "webhook_key"})
+        obj.save(update_fields=update_fields)
 
 
 @admin.register(DiscordAlertDelivery)

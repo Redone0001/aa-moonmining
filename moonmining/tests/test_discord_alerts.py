@@ -21,7 +21,7 @@ PRIVATE_WEBHOOK = "https://discord.com/api/webhooks/200/test_private"
 
 
 @override_settings(
-    MOONMINING_DISCORD_WEBHOOKS={"public": PUBLIC_WEBHOOK, "private": PRIVATE_WEBHOOK}
+    MOONMINING_DISCORD_WEBHOOKS={"public": PRIVATE_WEBHOOK, "private": PRIVATE_WEBHOOK}
 )
 class TestDiscordAlerts(TestCase):
     @classmethod
@@ -44,6 +44,7 @@ class TestDiscordAlerts(TestCase):
             name="Public",
             name_contains="Public",
             webhook_key="public",
+            webhook_url=PUBLIC_WEBHOOK,
             notify_finished=True,
             notify_laser_fired=True,
         )
@@ -154,3 +155,29 @@ class TestDiscordAlerts(TestCase):
         post.side_effect = rename_next_refinery
         deliver_alerts()
         post.assert_called_once()
+
+    @override_settings(MOONMINING_DISCORD_WEBHOOKS={})
+    @patch("moonmining.discord_alerts.requests.post")
+    def test_saved_webhook_routes_alerts_and_rechecks_rotations_mid_batch(self, post):
+        event_type = NotificationType.MOONMINING_LASER_FIRED
+        self.event(self.public, event_type, age_minutes=2)
+        pending = self.event(self.public, event_type)
+        replacement = "https://discord.com/api/webhooks/300/test_replacement"
+
+        def rotate_webhook(*args, **kwargs):
+            RefineryAudience.objects.filter(name="Public").update(
+                webhook_url=replacement
+            )
+            return Mock(status_code=200)
+
+        post.side_effect = rotate_webhook
+        deliver_alerts()
+        post.assert_called_once()
+        self.assertEqual(post.call_args.args[0], PUBLIC_WEBHOOK)
+        self.assertFalse(
+            DiscordAlertDelivery.objects.filter(notification=pending).exists()
+        )
+
+        deliver_alerts()
+        self.assertEqual(post.call_count, 2)
+        self.assertEqual(post.call_args.args[0], replacement)

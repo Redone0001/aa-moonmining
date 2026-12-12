@@ -2,24 +2,21 @@
 
 import logging
 import math
-import re
 from datetime import timedelta
 from http import HTTPStatus
 
 import requests
 
-from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db.models import F, Q
 from django.utils.timezone import now
 
 from moonmining.audiences import audience_refineries, configured_audiences
 from moonmining.models import DiscordAlertDelivery, Notification, NotificationType
+from moonmining.models.member import validate_discord_webhook_url
 
 logger = logging.getLogger(__name__)
 
-WEBHOOK_URL = re.compile(
-    r"https://discord\.com/api/(?:v\d+/)?webhooks/[0-9]+/[A-Za-z0-9_-]+"
-)
 ALERT_MAX_AGE = timedelta(hours=1)
 MAX_ATTEMPTS = 3
 EVENTS = {
@@ -43,11 +40,7 @@ EVENTS = {
 
 def deliver_alerts():
     """Read recent events and send only the types enabled for their refineries."""
-    urls = getattr(settings, "MOONMINING_DISCORD_WEBHOOKS", {})
-    if not urls:
-        return
-
-    targets, enabled_events = _configured_targets(urls)
+    targets, enabled_events = _configured_targets()
     if not targets:
         return
 
@@ -72,25 +65,29 @@ def deliver_alerts():
             or webhook in rate_limited_webhooks
         ):
             continue
-        refinery = _current_refinery(notification, structure_id, audience)
+        refinery = _current_refinery(notification, structure_id, audience, webhook)
         if refinery is not None and _deliver(notification, refinery, webhook):
             rate_limited_webhooks.add(webhook)
 
 
-def _configured_targets(urls):
-    audiences = configured_audiences()
+def _configured_targets():
+    audiences = configured_audiences(include_webhook_urls=True)
     targets = {}
     enabled_events = set()
     for audience in audiences:
         event_types = {
             event for event, (flag, _, _) in EVENTS.items() if getattr(audience, flag)
         }
-        if not audience.webhook_key or not event_types:
+        if not event_types:
             continue
-        webhook = urls.get(audience.webhook_key)
-        if not isinstance(webhook, str) or not WEBHOOK_URL.fullmatch(webhook):
+        webhook = audience.alert_webhook_url
+        if not webhook:
+            continue
+        try:
+            validate_discord_webhook_url(webhook)
+        except ValidationError:
             logger.warning(
-                "Invalid or missing Discord webhook for refinery audience %s",
+                "Invalid Discord webhook for refinery audience %s",
                 audience.pk,
             )
             continue
@@ -103,16 +100,16 @@ def _configured_targets(urls):
     return targets, enabled_events
 
 
-def _current_refinery(notification, structure_id, expected_audience):
+def _current_refinery(notification, structure_id, expected_audience, webhook):
     # A previous delivery may have taken long enough for a rename or rule change.
-    audiences = configured_audiences()
+    audiences = configured_audiences(include_webhook_urls=True)
     audience = next(
         (rule for rule in audiences if rule.pk == expected_audience.pk), None
     )
     flag, _, _ = EVENTS[notification.notif_type]
     if (
         audience is None
-        or audience.webhook_key != expected_audience.webhook_key
+        or audience.alert_webhook_url != webhook
         or audience.group_id != expected_audience.group_id
         or not getattr(audience, flag)
     ):

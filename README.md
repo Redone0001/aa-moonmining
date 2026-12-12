@@ -219,20 +219,20 @@ uses the same rarity colors as the moon list.
 
 ### Discord alerts
 
-For each audience, set a **Webhook key** and select any combination of chunk
-arrival, manual fracture, and automatic fracture. In `local.py`, map keys to
-incoming Discord webhook URLs loaded from your deployment secrets. Give each
-destination channel the same read permissions as its Auth audience.
+In **Django admin → Moon Mining → Refinery audiences**, edit an audience and paste
+its **Discord webhook URL** under **Discord alerts**. Select any combination of
+chunk arrival, manual fracture, and automatic fracture. Give the destination
+channel the same read permissions as its Auth audience. The URL is stored in
+the Auth database. To change it, paste a replacement. To stop sending, tick
+**Remove webhook** and save.
+
+Existing webhook keys continue to use `MOONMINING_DISCORD_WEBHOOKS` until you
+replace or remove them in admin. Once every audience has moved, remove the legacy
+mapping from `local.py`.
+
+For scheduled delivery, add this Celery Beat entry to `local.py`.
 
 ```python
-import os
-
-MOONMINING_DISCORD_WEBHOOKS = {
-    'public-moons': os.environ['DISCORD_PUBLIC_MOONS_WEBHOOK'],
-    'private-moons': os.environ['DISCORD_PRIVATE_MOONS_WEBHOOK'],
-    'nationalised-moons': os.environ['DISCORD_NATIONALISED_MOONS_WEBHOOK'],
-}
-
 CELERYBEAT_SCHEDULE['moonmining_send_discord_alerts'] = {
     'task': 'moonmining.tasks.send_discord_alerts',
     'schedule': 60.0,

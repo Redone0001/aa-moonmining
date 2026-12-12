@@ -6,11 +6,12 @@ from django.db.models import Q
 from moonmining.models import Refinery, RefineryAudience
 
 
-def configured_audiences():
+def configured_audiences(*, include_webhook_urls=False):
     """Read the current configuration, excluding empty match strings."""
-    return [
-        rule for rule in RefineryAudience.objects.all() if rule.name_contains.strip()
-    ]
+    rules = RefineryAudience.objects.all()
+    if not include_webhook_urls:
+        rules = rules.defer("webhook_url")
+    return [rule for rule in rules if rule.name_contains.strip()]
 
 
 def audience_refineries(audience, audiences):

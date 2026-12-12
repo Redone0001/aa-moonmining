@@ -1,7 +1,14 @@
 """Saved refinery audiences and Discord delivery records."""
 
-from django.core.validators import MaxValueValidator
+from django.conf import settings
+from django.core.validators import MaxValueValidator, RegexValidator
 from django.db import models
+from django.utils.translation import gettext_lazy as _
+
+validate_discord_webhook_url = RegexValidator(
+    regex=r"\Ahttps://discord\.com/api/(?:v[0-9]+/)?webhooks/[0-9]+/[A-Za-z0-9_-]+\Z",
+    message=_("Enter an HTTPS Discord incoming webhook URL."),
+)
 
 
 class RefineryAudience(models.Model):
@@ -30,7 +37,12 @@ class RefineryAudience(models.Model):
         default=72, validators=[MaxValueValidator(8760)]
     )
     webhook_key = models.SlugField(
-        blank=True, help_text="Destination key in MOONMINING_DISCORD_WEBHOOKS."
+        blank=True,
+        editable=False,
+        help_text="Legacy destination key in MOONMINING_DISCORD_WEBHOOKS.",
+    )
+    webhook_url = models.CharField(
+        max_length=255, blank=True, validators=[validate_discord_webhook_url]
     )
     notify_finished = models.BooleanField(
         "Notify when the chunk arrives", default=False
@@ -45,6 +57,14 @@ class RefineryAudience(models.Model):
 
     def __str__(self):
         return self.name
+
+    @property
+    def alert_webhook_url(self) -> str:
+        """Use the saved URL or the configured destination for a legacy key."""
+        if self.webhook_url or not self.webhook_key:
+            return self.webhook_url
+        legacy_webhooks = getattr(settings, "MOONMINING_DISCORD_WEBHOOKS", {}) or {}
+        return legacy_webhooks.get(self.webhook_key, "")
 
 
 class DiscordAlertDelivery(models.Model):
