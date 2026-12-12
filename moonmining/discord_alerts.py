@@ -71,7 +71,7 @@ def deliver_alerts():
 
 
 def _configured_targets():
-    audiences = configured_audiences(include_webhook_urls=True)
+    audiences = configured_audiences(for_alerts=True)
     targets = {}
     enabled_events = set()
     for audience in audiences:
@@ -102,7 +102,7 @@ def _configured_targets():
 
 def _current_refinery(notification, structure_id, expected_audience, webhook):
     # A previous delivery may have taken long enough for a rename or rule change.
-    audiences = configured_audiences(include_webhook_urls=True)
+    audiences = configured_audiences(for_alerts=True)
     audience = next(
         (rule for rule in audiences if rule.pk == expected_audience.pk), None
     )

@@ -32,7 +32,7 @@ class RefineryAudienceAdmin(admin.ModelAdmin):
     form = RefineryAudienceAdminForm
     list_display = (
         "name",
-        "name_contains",
+        "name_filter",
         "group",
         "future_hours",
         "past_hours",
@@ -67,6 +67,10 @@ class RefineryAudienceAdmin(admin.ModelAdmin):
             },
         ),
     )
+
+    @admin.display(description=_("Name contains"), ordering="name_contains")
+    def name_filter(self, obj):
+        return _("All refineries") if obj.is_catch_all else obj.name_contains
 
     @admin.display(description=_("Webhook destination"))
     def webhook_status(self, obj):

@@ -6,23 +6,29 @@ from django.db.models import Q
 from moonmining.models import Refinery, RefineryAudience
 
 
-def configured_audiences(*, include_webhook_urls=False):
-    """Read the current configuration, excluding empty match strings."""
+def configured_audiences(*, for_alerts=False):
+    """Load matching rules or the subset that can route Discord alerts."""
     rules = RefineryAudience.objects.all()
-    if not include_webhook_urls:
+    if for_alerts:
+        rules = rules.filter(name_contains__isnull=False)
+    else:
         rules = rules.defer("webhook_url")
-    return [rule for rule in rules if rule.name_contains.strip()]
+    return [rule for rule in rules if rule.is_catch_all or rule.name_contains.strip()]
 
 
 def audience_refineries(audience, audiences):
-    """Return refineries that match exactly this audience's rule."""
+    """Return refineries matched by this visibility or alert rule."""
+    refineries = Refinery.objects.filter(owner__is_enabled=True)
+    if audience.is_catch_all:
+        return refineries if audience.group_id is not None else refineries.none()
+
     other_matches = Q(pk__in=[])
     for other in audiences:
-        if other.pk != audience.pk:
+        if other.pk != audience.pk and not other.is_catch_all:
             other_matches |= Q(name__icontains=other.name_contains)
-    return Refinery.objects.filter(
-        owner__is_enabled=True, name__icontains=audience.name_contains
-    ).exclude(other_matches)
+    return refineries.filter(name__icontains=audience.name_contains).exclude(
+        other_matches
+    )
 
 
 def user_audiences(user):

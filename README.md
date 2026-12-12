@@ -193,7 +193,11 @@ workers and scheduler.
    `Private` with the admin group, and `Nationalised` with the Nationalised group.
    Enter the literal marker as it appears in the structure name, including any
    separators that distinguish it from ordinary text. Matching ignores case.
-   A refinery must match exactly one rule and belong to an enabled owner.
+   A refinery must belong to an enabled owner and match exactly one named rule
+   for that rule to apply. For an admin catch-all, enter `*` in **Name contains**
+   and select the admin group. A catch-all grants that group access to every
+   enabled owner's refineries within the rule's dashboard time window, including
+   unclassified refineries. Discord alerts continue to use named rules.
 2. Set **Future hours** and **Past hours** on each rule. These default to 168
    and 72. Members in multiple groups can see the matching refineries for each
    group, with each rule's own time window. The dashboard reads current access

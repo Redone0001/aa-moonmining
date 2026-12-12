@@ -18,9 +18,12 @@ class RefineryAudience(models.Model):
     name_contains = models.CharField(
         max_length=150,
         unique=True,
+        null=True,
+        blank=True,
+        default="",
         help_text=(
             "Case-insensitive text in the refinery name. "
-            "Multiple matches hide the refinery."
+            "Enter * to show every refinery from an enabled owner to the selected group."
         ),
     )
     group = models.ForeignKey(
@@ -54,9 +57,21 @@ class RefineryAudience(models.Model):
 
     class Meta:
         ordering = ["name"]
+        constraints = [
+            models.CheckConstraint(
+                check=models.Q(name_contains__isnull=False)
+                | models.Q(group__isnull=False),
+                name="moonmining_catch_all_group",
+            ),
+        ]
 
     def __str__(self):
         return self.name
+
+    @property
+    def is_catch_all(self) -> bool:
+        """Return whether the audience grants catch-all refinery visibility."""
+        return self.name_contains is None
 
     @property
     def alert_webhook_url(self) -> str:

@@ -77,6 +77,13 @@ class TestDiscordAlerts(TestCase):
         "moonmining.discord_alerts.requests.post", return_value=Mock(status_code=200)
     )
     def test_routes_only_enabled_recent_events_to_their_own_audience(self, post):
+        RefineryAudience.objects.create(
+            name="All refineries for admins",
+            name_contains=None,
+            group=Group.objects.create(name="Catch-all admins"),
+            webhook_url=PRIVATE_WEBHOOK,
+            notify_auto_fracture=True,
+        )
         finished = NotificationType.MOONMINING_EXTRACTION_FINISHED
         laser = NotificationType.MOONMINING_LASER_FIRED
         auto = NotificationType.MOONMINING_AUTOMATIC_FRACTURE

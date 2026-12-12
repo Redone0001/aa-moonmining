@@ -1,5 +1,6 @@
 from http import HTTPStatus
 
+from django.contrib.auth.models import Group
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
@@ -21,7 +22,7 @@ class TestAdminUI(TestCase):
         self.assertEqual(response.status_code, HTTPStatus.OK)
 
 
-class TestAudienceWebhookAdmin(TestCase):
+class TestRefineryAudienceAdmin(TestCase):
     WEBHOOK = "https://discord.com/api/webhooks/100/test_public"
     LEGACY_WEBHOOK = "https://discord.com/api/webhooks/200/test_legacy"
 
@@ -108,3 +109,49 @@ class TestAudienceWebhookAdmin(TestCase):
 
         self.assertContains(response, "Saved in admin")
         self.assertNotContains(response, self.WEBHOOK)
+
+    def test_explicit_catch_all_requires_a_group_and_saves_as_visibility_only(self):
+        add = reverse("admin:moonmining_refineryaudience_add")
+        data = self.form_data | {"name_contains": "*", "notify_laser_fired": ""}
+
+        self.assertContains(
+            self.client.post(add, data), "Choose an Auth group for a catch-all rule."
+        )
+        self.assertFalse(RefineryAudience.objects.exists())
+        data["group"] = Group.objects.create(name="Mining admins").pk
+        self.assertContains(
+            self.client.post(add, data | {"new_webhook_url": self.WEBHOOK}),
+            "Remove the webhook for a catch-all rule.",
+        )
+        self.assertContains(
+            self.client.post(add, data | {"name_contains": ""}),
+            "This field is required.",
+        )
+
+        self.assertEqual(self.client.post(add, data).status_code, HTTPStatus.FOUND)
+        audience = RefineryAudience.objects.get(name="Public")
+        self.assertTrue(audience.is_catch_all)
+        self.assertEqual(audience.group_id, data["group"])
+
+        change = reverse("admin:moonmining_refineryaudience_change", args=[audience.pk])
+        self.assertContains(self.client.get(change), 'value="*"')
+        self.assertEqual(
+            self.client.post(change, data | {"future_hours": 240}).status_code,
+            HTTPStatus.FOUND,
+        )
+        audience.refresh_from_db()
+        self.assertTrue(audience.is_catch_all)
+        self.assertEqual(audience.future_hours, 240)
+
+    def test_editing_a_legacy_literal_asterisk_preserves_its_match(self):
+        audience = RefineryAudience.objects.create(name="Public", name_contains="*")
+        change = reverse("admin:moonmining_refineryaudience_change", args=[audience.pk])
+
+        response = self.client.post(
+            change, self.form_data | {"name_contains": "*", "future_hours": 240}
+        )
+
+        self.assertEqual(response.status_code, HTTPStatus.FOUND)
+        audience.refresh_from_db()
+        self.assertEqual(audience.name_contains, "*")
+        self.assertEqual(audience.future_hours, 240)

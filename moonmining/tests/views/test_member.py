@@ -118,6 +118,41 @@ class TestMemberDashboard(TestCase):
         self.assertContains(response, f'href="{path}"')
         self.assertNotContains(response, f'href="{path}" aria-current="page"')
 
+    def test_catch_all_shows_all_enabled_refineries_to_its_group_within_its_window(
+        self,
+    ):
+        RefineryAudience.objects.create(
+            name="All refineries for admins",
+            name_contains=None,
+            group=self.admins,
+            future_hours=24,
+        )
+        public = self.add_extraction("Public near", 2)
+        private = self.add_extraction("Private near", 2)
+        nationalised = self.add_extraction("Nationalised near", 2)
+        unclassified = self.add_extraction("No marker", 10)
+        conflict = self.add_extraction("Public Private conflict", 2)
+        self.add_extraction("No marker beyond window", 26)
+        disabled = self.add_extraction("Disabled owner", 2)
+        disabled.refinery.owner = OwnerFactory(is_enabled=False)
+        disabled.refinery.save(update_fields=["owner"])
+        self.client.force_login(self.member)
+        path = reverse("moonmining:member_dashboard")
+
+        response = self.client.get(path)
+        self.assertEqual([row.pk for row in response.context["page"]], [public.pk])
+
+        self.member.groups.add(self.admins)
+        response = self.client.get(path)
+        self.assertEqual(
+            {row.pk for row in response.context["page"]},
+            {public.pk, private.pk, nationalised.pk, unclassified.pk, conflict.pk},
+        )
+
+        self.member.groups.remove(self.admins)
+        response = self.client.get(path)
+        self.assertEqual([row.pk for row in response.context["page"]], [public.pk])
+
     def test_dashboard_uses_actual_fracture_time_and_paginates(self):
         self.add_extraction("Public waiting", -1, status=Extraction.Status.READY)
         self.add_extraction(
