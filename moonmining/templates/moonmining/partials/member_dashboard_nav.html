@@ -1,0 +1,10 @@
+{% load i18n navactive %}
+
+{% if perms.moonmining.view_member_dashboard %}
+    <li class="nav-item">
+        <a class="nav-link {% navactive request 'moonmining:member_dashboard' %}"
+           href="{% url 'moonmining:member_dashboard' %}"{% if request.resolver_match.view_name == 'moonmining:member_dashboard' %} aria-current="page"{% endif %}>
+            {% translate 'Mining Dashboard' %}
+        </a>
+    </li>
+{% endif %}

@@ -16,6 +16,7 @@ from moonmining.tests.testdata.factories import (
     ExtractionFactory,
     ExtractionProductFactory,
     MiningLedgerRecordFactory,
+    MoonProductFactory,
     OwnerFactory,
     RefineryFactory,
 )
@@ -96,6 +97,27 @@ class TestMemberDashboard(TestCase):
         self.member.groups.remove(self.admins)
         self.assertNotContains(self.client.get(path), "Private late")
 
+    def test_dashboard_link_is_visible_and_active_on_the_dashboard(self):
+        path = reverse("moonmining:member_dashboard")
+        self.client.force_login(self.member)
+
+        self.assertContains(
+            self.client.get(path),
+            f'<a class="nav-link active" href="{path}" aria-current="page">Mining Dashboard</a>',
+            html=True,
+        )
+
+        operator = UserMainFactory(
+            permissions__=[
+                "moonmining.basic_access",
+                "moonmining.view_member_dashboard",
+            ]
+        )
+        self.client.force_login(operator)
+        response = self.client.get(reverse("moonmining:moons"))
+        self.assertContains(response, f'href="{path}"')
+        self.assertNotContains(response, f'href="{path}" aria-current="page"')
+
     def test_dashboard_uses_actual_fracture_time_and_paginates(self):
         self.add_extraction("Public waiting", -1, status=Extraction.Status.READY)
         self.add_extraction(
@@ -160,6 +182,58 @@ class TestMemberDashboard(TestCase):
         self.assertContains(response, ">37.5%</strong>")
         self.assertContains(response, ">Unknown</span>")
         self.assertNotContains(response, "Cobaltite")
+
+    def test_dashboard_prefetches_moon_estimates_for_rows_without_recorded_volumes(
+        self,
+    ):
+        surveyed = self.add_extraction("Public surveyed", 1)
+        zero_volume = self.add_extraction("Public zero volume", 2)
+        recorded = self.add_extraction("Public recorded", 3)
+        unlinked = self.add_extraction("Public unlinked", 4)
+        unlinked.refinery.moon = None
+        unlinked.refinery.save(update_fields=["moon"])
+
+        bitumens = EveOreTypeFactory(
+            name="Bitumens", eve_group__id=EveGroupId.UBIQUITOUS_MOON_ASTEROIDS
+        )
+        xenotime = EveOreTypeFactory(
+            name="Xenotime", eve_group__id=EveGroupId.EXCEPTIONAL_MOON_ASTEROIDS
+        )
+        for extraction in (surveyed, zero_volume, recorded):
+            MoonProductFactory(
+                moon=extraction.refinery.moon, ore_type=bitumens, amount=0.375
+            )
+            MoonProductFactory(
+                moon=extraction.refinery.moon, ore_type=xenotime, amount=0.125
+            )
+        ExtractionProductFactory(extraction=zero_volume, ore_type=bitumens, volume=0)
+        ExtractionProductFactory(extraction=recorded, ore_type=xenotime, volume=10)
+
+        self.client.force_login(self.member)
+        with CaptureQueriesContext(connection) as queries:
+            response = self.client.get(reverse("moonmining:member_dashboard"))
+
+        for extraction in response.context["page"][:2]:
+            self.assertTrue(extraction.ore_distribution_estimated)
+            self.assertEqual(
+                extraction.ore_distribution,
+                [
+                    {"name": "Bitumens", "color": "primary", "percent": 75},
+                    {"name": "Xenotime", "color": "danger", "percent": 25},
+                ],
+            )
+        recorded_row, unlinked_row = response.context["page"][2:]
+        self.assertFalse(recorded_row.ore_distribution_estimated)
+        self.assertEqual(
+            recorded_row.ore_distribution,
+            [{"name": "Xenotime", "color": "danger", "percent": 100}],
+        )
+        self.assertEqual(unlinked_row.ore_distribution, [])
+        self.assertContains(response, "Moon composition estimate", count=2)
+        self.assertContains(response, ">Unknown</span>", count=1)
+        self.assertEqual(
+            sum('FROM "moonmining_moonproduct"' in query["sql"] for query in queries), 1
+        )
 
     def test_legacy_routes_and_reports_also_enforce_audiences(self):
         public = self.add_extraction("Public allowed", 2)

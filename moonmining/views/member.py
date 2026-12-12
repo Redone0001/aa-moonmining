@@ -5,7 +5,7 @@ from math import inf
 
 from django.contrib.auth.decorators import login_required, permission_required
 from django.core.paginator import Paginator
-from django.db.models import Prefetch, Q
+from django.db.models import Prefetch, Q, prefetch_related_objects
 from django.shortcuts import render
 from django.utils.timezone import now
 from django.utils.translation import gettext_lazy as _
@@ -13,7 +13,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
 
 from moonmining.audiences import audience_refineries, user_audiences
-from moonmining.models import Extraction, ExtractionProduct
+from moonmining.models import Extraction, ExtractionProduct, MoonProduct
 
 TABS = {
     "upcoming": _("Upcoming"),
@@ -22,18 +22,47 @@ TABS = {
 }
 
 
-def ore_distribution(products):
-    """Calculate an extraction's ore shares from its recorded volumes."""
-    products = [product for product in products if 0 < product.volume < inf]
-    total_volume = sum(product.volume for product in products)
+def ore_distribution(products, *, amount_field="volume"):
+    """Calculate relative ore shares from volumes or moon composition fractions."""
+    amounts = []
+    for product in products:
+        amount = getattr(product, amount_field)
+        if 0 < amount < inf:
+            amounts.append((product.ore_type, amount))
+    total = sum(amount for _, amount in amounts)
     return [
         {
-            "name": product.ore_type.name,
-            "color": product.ore_type.rarity_class.bootstrap_style.value,
-            "percent": product.volume / total_volume * 100,
+            "name": ore_type.name,
+            "color": ore_type.rarity_class.bootstrap_style.value,
+            "percent": amount / total * 100,
         }
-        for product in products
+        for ore_type, amount in amounts
     ]
+
+
+def _load_ore_distributions(extractions):
+    needs_estimate = []
+    for extraction in extractions:
+        extraction.ore_distribution = ore_distribution(extraction.dashboard_products)
+        extraction.ore_distribution_estimated = False
+        if not extraction.ore_distribution and extraction.refinery.moon_id:
+            needs_estimate.append(extraction)
+
+    prefetch_related_objects(
+        needs_estimate,
+        Prefetch(
+            "refinery__moon__products",
+            queryset=MoonProduct.objects.select_related("ore_type").order_by(
+                "ore_type__name"
+            ),
+            to_attr="dashboard_moon_products",
+        ),
+    )
+    for extraction in needs_estimate:
+        extraction.ore_distribution = ore_distribution(
+            extraction.refinery.moon.dashboard_moon_products, amount_field="amount"
+        )
+        extraction.ore_distribution_estimated = bool(extraction.ore_distribution)
 
 
 def dashboard_extractions(user, tab, current_time):
@@ -99,8 +128,7 @@ def dashboard(request):
         )
     )
     page = Paginator(queryset, 25).get_page(request.GET.get("page"))
-    for extraction in page:
-        extraction.ore_distribution = ore_distribution(extraction.dashboard_products)
+    _load_ore_distributions(page)
     return render(
         request,
         "moonmining/member_dashboard.html",

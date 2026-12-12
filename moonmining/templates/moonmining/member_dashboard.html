@@ -5,6 +5,7 @@
 {% block header_nav_brand %}{% translate 'Moon Mining' %}{% endblock %}
 
 {% block header_nav_collapse_left %}
+    {% include 'moonmining/partials/member_dashboard_nav.html' %}
     {% if perms.moonmining.basic_access %}
         {% if perms.moonmining.extractions_access %}
             <li class="nav-item"><a class="nav-link" href="{% url 'moonmining:extractions' %}">{% translate 'Extractions' %}</a></li>
@@ -80,6 +81,9 @@
                                         </li>
                                     {% endfor %}
                                 </ul>
+                                {% if extraction.ore_distribution_estimated %}
+                                    <small class="d-block mt-1 text-body-secondary">{% translate 'Moon composition estimate' %}</small>
+                                {% endif %}
                             {% else %}
                                 <span class="text-body-secondary">{% translate 'Unknown' %}</span>
                             {% endif %}

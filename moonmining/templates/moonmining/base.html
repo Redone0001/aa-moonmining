@@ -8,13 +8,7 @@
 {% block header_nav_brand %}{% translate "Moon Mining" %}{% endblock %}
 
 {% block header_nav_collapse_left %}
-    {% if perms.moonmining.view_member_dashboard %}
-        <li class="nav-item">
-            <a class="nav-link {% navactive request 'moonmining:member_dashboard' %}" href="{% url 'moonmining:member_dashboard' %}">
-                {% translate 'Mining Dashboard' %}
-            </a>
-        </li>
-    {% endif %}
+    {% include 'moonmining/partials/member_dashboard_nav.html' %}
     {% if perms.moonmining.extractions_access %}
         <li class="nav-item">
             <a class="nav-link {% navactive request 'moonmining:extractions' %}" href="{% url 'moonmining:extractions' %}">
