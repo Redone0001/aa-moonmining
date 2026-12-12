@@ -169,10 +169,9 @@ def _annotate_mined_value(queryset: QuerySet[Extraction]) -> QuerySet[Extraction
     ledger_total = (
         Refinery.objects.filter(
             pk=OuterRef("refinery_id"),
-            mining_ledger__day__range=(
-                OuterRef("ledger_start"),
-                OuterRef("ledger_end"),
-            ),
+            # Separate comparisons preserve correlated date expressions on Django 4.2.
+            mining_ledger__day__gte=OuterRef("ledger_start"),
+            mining_ledger__day__lte=OuterRef("ledger_end"),
         )
         .values("pk")
         .annotate(
