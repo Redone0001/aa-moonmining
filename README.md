@@ -214,6 +214,8 @@ and alerts always enforce the rules.
 **Upcoming** shows scheduled chunk arrivals. **Awaiting fracture** shows arrived
 chunks with a future auto-fracture time. **Recently fractured** uses a recorded
 fracture timestamp. A belt can be mined out before it disappears from the view.
+The ore bar shows each recorded ore's share of the total extraction volume and
+uses the same rarity colors as the moon list.
 
 ### Discord alerts
 

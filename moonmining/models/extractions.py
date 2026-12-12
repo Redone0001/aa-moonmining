@@ -345,8 +345,8 @@ class OreRarityClass(models.IntegerChoices):
     R64 = 64, _("R64")
 
     @property
-    def bootstrap_tag_html(self) -> str:
-        """Return as bootstrap tag HTML."""
+    def bootstrap_style(self) -> BootstrapStyleBS5:
+        """Return the theme color shared by rarity labels and ore distributions."""
         map_rarity_to_type = {
             self.R4: BootstrapStyleBS5.PRIMARY,
             self.R8: BootstrapStyleBS5.INFO,
@@ -354,12 +354,14 @@ class OreRarityClass(models.IntegerChoices):
             self.R32: BootstrapStyleBS5.WARNING,
             self.R64: BootstrapStyleBS5.DANGER,
         }
-        try:
-            return bootstrap5_label_html(
-                f"R{self.value}", label=map_rarity_to_type[self].value
-            )
-        except KeyError:
+        return map_rarity_to_type.get(self, BootstrapStyleBS5.DEFAULT)
+
+    @property
+    def bootstrap_tag_html(self) -> str:
+        """Return as bootstrap tag HTML."""
+        if self == self.NONE:
             return ""
+        return bootstrap5_label_html(f"R{self.value}", label=self.bootstrap_style.value)
 
     @classmethod
     def from_eve_group_id(cls, eve_group_id: int) -> "OreRarityClass":

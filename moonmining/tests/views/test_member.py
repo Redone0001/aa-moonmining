@@ -9,8 +9,10 @@ from django.utils.timezone import now
 
 from app_utils.testdata_factories import UserMainFactory
 
+from moonmining.constants import EveGroupId
 from moonmining.models import Extraction, RefineryAudience
 from moonmining.tests.testdata.factories import (
+    EveOreTypeFactory,
     ExtractionFactory,
     ExtractionProductFactory,
     MiningLedgerRecordFactory,
@@ -126,6 +128,38 @@ class TestMemberDashboard(TestCase):
         self.assertNotContains(response, "Public inferred")
         self.assertEqual(len(self.client.get(path).context["page"]), 25)
         self.assertEqual(len(self.client.get(path, {"page": 2}).context["page"]), 1)
+
+    def test_dashboard_shows_volume_shares_using_existing_rarity_colors(self):
+        extraction = self.add_extraction("Public Harbor", 1)
+        self.add_extraction("Public unscanned", 2)
+        for name, group, volume in (
+            ("Bitumens", EveGroupId.UBIQUITOUS_MOON_ASTEROIDS, 500),
+            ("Xenotime", EveGroupId.EXCEPTIONAL_MOON_ASTEROIDS, 300),
+            ("Cobaltite", EveGroupId.COMMON_MOON_ASTEROIDS, 0),
+        ):
+            ore = EveOreTypeFactory(name=name, eve_group__id=group)
+            ExtractionProductFactory(extraction=extraction, ore_type=ore, volume=volume)
+
+        self.client.force_login(self.member)
+        response = self.client.get(reverse("moonmining:member_dashboard"))
+
+        self.assertEqual(
+            response.context["page"][0].ore_distribution,
+            [
+                {"name": "Bitumens", "color": "primary", "percent": 62.5},
+                {"name": "Xenotime", "color": "danger", "percent": 37.5},
+            ],
+        )
+        self.assertContains(
+            response, 'class="progress-bar bg-primary" style="flex: 62.5 1 0%;"'
+        )
+        self.assertContains(
+            response, 'class="progress-bar bg-danger" style="flex: 37.5 1 0%;"'
+        )
+        self.assertContains(response, ">62.5%</strong>")
+        self.assertContains(response, ">37.5%</strong>")
+        self.assertContains(response, ">Unknown</span>")
+        self.assertNotContains(response, "Cobaltite")
 
     def test_legacy_routes_and_reports_also_enforce_audiences(self):
         public = self.add_extraction("Public allowed", 2)

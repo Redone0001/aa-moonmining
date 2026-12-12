@@ -1,6 +1,7 @@
 """The member extraction dashboard."""
 
 from datetime import timedelta
+from math import inf
 
 from django.contrib.auth.decorators import login_required, permission_required
 from django.core.paginator import Paginator
@@ -19,6 +20,20 @@ TABS = {
     "awaiting": _("Awaiting fracture"),
     "fractured": _("Recently fractured"),
 }
+
+
+def ore_distribution(products):
+    """Calculate an extraction's ore shares from its recorded volumes."""
+    products = [product for product in products if 0 < product.volume < inf]
+    total_volume = sum(product.volume for product in products)
+    return [
+        {
+            "name": product.ore_type.name,
+            "color": product.ore_type.rarity_class.bootstrap_style.value,
+            "percent": product.volume / total_volume * 100,
+        }
+        for product in products
+    ]
 
 
 def dashboard_extractions(user, tab, current_time):
@@ -83,12 +98,15 @@ def dashboard(request):
             )
         )
     )
+    page = Paginator(queryset, 25).get_page(request.GET.get("page"))
+    for extraction in page:
+        extraction.ore_distribution = ore_distribution(extraction.dashboard_products)
     return render(
         request,
         "moonmining/member_dashboard.html",
         {
             "tab": tab,
             "tabs": TABS,
-            "page": Paginator(queryset, 25).get_page(request.GET.get("page")),
+            "page": page,
         },
     )

@@ -1,5 +1,5 @@
 {% extends 'allianceauth/base-bs5.html' %}
-{% load i18n %}
+{% load i18n l10n %}
 
 {% block page_title %}{% translate 'Mining Dashboard' %}{% endblock %}
 {% block header_nav_brand %}{% translate 'Moon Mining' %}{% endblock %}
@@ -42,7 +42,7 @@
                         {% elif tab == 'awaiting' %}{% translate 'Expected auto-fracture' %}
                         {% else %}{% translate 'Chunk arrival' %}{% endif %}
                     </th>
-                    <th scope="col">{% translate 'Ore' %}</th>
+                    <th scope="col">{% translate 'Ore by volume' %}</th>
                 </tr>
             </thead>
             <tbody>
@@ -66,11 +66,23 @@
                             {% endif %}
                         </td>
                         <td>
-                            {% for product in extraction.dashboard_products %}
-                                <span class="badge rounded-pill border text-body fw-normal">{{ product.ore_type.name }}</span>
-                            {% empty %}
+                            {% if extraction.ore_distribution %}
+                                <div class="progress rounded-pill mb-1" style="height: 0.625rem; gap: 2px;" aria-hidden="true">
+                                    {% for ore in extraction.ore_distribution %}
+                                        <span class="progress-bar bg-{{ ore.color }}" style="flex: {{ ore.percent|unlocalize }} 1 0%;"></span>
+                                    {% endfor %}
+                                </div>
+                                <ul class="list-unstyled d-flex flex-wrap column-gap-2 row-gap-1 mb-0 small" role="list" aria-label="{% translate 'Ore shares by volume' %}">
+                                    {% for ore in extraction.ore_distribution %}
+                                        <li class="d-inline-flex align-items-baseline gap-1">
+                                            <span class="rounded-circle flex-shrink-0 bg-{{ ore.color }}" style="width: 0.5em; height: 0.5em;" aria-hidden="true"></span>
+                                            <span>{{ ore.name }} <strong class="text-nowrap">{% if ore.percent < 0.1 %}&lt;0.1%{% else %}{{ ore.percent|floatformat:'-1' }}%{% endif %}</strong></span>
+                                        </li>
+                                    {% endfor %}
+                                </ul>
+                            {% else %}
                                 <span class="text-body-secondary">{% translate 'Unknown' %}</span>
-                            {% endfor %}
+                            {% endif %}
                         </td>
                     </tr>
                 {% empty %}
