@@ -37,9 +37,10 @@ class MemberDashboardFilters(forms.Form):
     )
     ore = forms.MultipleChoiceField(required=False)
 
-    def __init__(self, data, audiences, **kwargs):
+    def __init__(self, data, audiences, *, view_all=False, **kwargs):
         super().__init__(data, **kwargs)
-        self.fields["audience"].choices = [("", _("All audiences"))] + [
+        all_label = _("All refineries") if view_all else _("All audiences")
+        self.fields["audience"].choices = [("", all_label)] + [
             (str(audience.pk), audience.name) for audience in audiences
         ]
         self.ore_ids_by_choice = {}

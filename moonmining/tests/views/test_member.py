@@ -1,6 +1,6 @@
 from datetime import timedelta
 
-from django.contrib.auth.models import Group
+from django.contrib.auth.models import Group, Permission
 from django.db import connection
 from django.test import RequestFactory, TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
@@ -216,6 +216,69 @@ class TestMemberDashboard(TestCase):
         self.member.groups.remove(self.admins)
         response = self.client.get(path)
         self.assertEqual([row.pk for row in response.context["page"]], [public.pk])
+
+    def test_view_all_extractions_overrides_audiences_and_horizons(self):
+        public = self.add_extraction("Public near", 2)
+        private_near = self.add_extraction("Private near", 3)
+        private_far = self.add_extraction("Private far", 240)
+        unclassified = self.add_extraction("Unclassified", 4)
+        nationalised = self.add_extraction("Nationalised far", 48)
+        ambiguous = self.add_extraction("Public Private conflict", 5)
+        disabled = self.add_extraction("Public disabled owner", 6)
+        disabled.refinery.owner = OwnerFactory(is_enabled=False)
+        disabled.refinery.save(update_fields=["owner"])
+        historical = self.add_extraction(
+            "Private old fracture",
+            -240,
+            fractured_at=self.current_time - timedelta(hours=220),
+        )
+        self.add_extraction("Private canceled", 2, status=Extraction.Status.CANCELED)
+        private_id = RefineryAudience.objects.get(name="Private").pk
+        permission = Permission.objects.get(
+            content_type__app_label="moonmining", codename="view_all_extractions"
+        )
+        administrators = Group.objects.create(name="Extraction administrators")
+        administrators.permissions.add(permission)
+
+        self.client.force_login(self.member)
+        path = reverse("moonmining:member_dashboard")
+        self.assertEqual(list(self.client.get(path).context["page"]), [public])
+
+        self.member.groups.add(administrators)
+        response = self.client.get(path)
+        self.assertContains(response, "All refineries")
+        self.assertContains(response, f'<option value="{private_id}">Private')
+        self.assertEqual(
+            set(response.context["page"]),
+            {
+                public,
+                private_near,
+                private_far,
+                unclassified,
+                nationalised,
+                ambiguous,
+                disabled,
+            },
+        )
+        response = self.client.get(path, {"view": "fractured"})
+        self.assertEqual(list(response.context["page"]), [historical])
+        response = self.client.get(path, {"timeframe": "24"})
+        self.assertEqual(
+            set(response.context["page"]),
+            {public, private_near, unclassified, ambiguous, disabled},
+        )
+        response = self.client.get(path, {"audience": private_id})
+        self.assertEqual(list(response.context["page"]), [private_near])
+
+        self.member.groups.remove(administrators)
+        self.assertEqual(list(self.client.get(path).context["page"]), [public])
+        self.assertFalse(
+            self.client.get(path, {"audience": private_id}).context["page"].object_list
+        )
+
+        self.member.groups.add(administrators)
+        RefineryAudience.objects.all().delete()
+        self.assertEqual(self.client.get(path).context["page"].paginator.count, 7)
 
     def test_dashboard_uses_actual_fracture_time_and_paginates(self):
         self.add_extraction("Public waiting", -1, status=Extraction.Status.READY)
@@ -435,6 +498,62 @@ class TestMemberDashboard(TestCase):
         self.assertEqual(self.client.get(report_path).json(), [])
         operator.groups.add(self.admins)
         self.assertEqual(self.client.get(report_path).json()[0]["id"], miner.pk)
+
+    def test_view_all_extractions_applies_to_legacy_extraction_and_moon_views(self):
+        public = self.add_extraction("Public near", 2)
+        private = self.add_extraction("Private restricted", 3)
+        unclassified = self.add_extraction("No marker", 4)
+        operator = UserMainFactory(
+            permissions__=[
+                "moonmining.basic_access",
+                "moonmining.extractions_access",
+                "moonmining.view_all_extractions",
+                "moonmining.reports_access",
+            ]
+        )
+        self.client.force_login(operator)
+        listing = self.client.get(
+            reverse("moonmining:extractions_data", args=["upcoming"])
+        )
+        self.assertEqual(
+            {row["id"] for row in listing.json()},
+            {public.pk, private.pk, unclassified.pk},
+        )
+        listing = self.client.get(reverse("moonmining:moons_data", args=["our_moons"]))
+        self.assertEqual(
+            {int(row[0]) for row in listing.json()["data"]},
+            {entry.refinery.moon_id for entry in (public, private, unclassified)},
+        )
+        for route, pk in (
+            ("extraction_details", private.pk),
+            ("moon_details", private.refinery.moon_id),
+        ):
+            self.assertEqual(
+                self.client.get(reverse(f"moonmining:{route}", args=[pk])).status_code,
+                200,
+            )
+        ledger_path = reverse("moonmining:extraction_ledger", args=[private.pk])
+        self.assertEqual(self.client.get(ledger_path).status_code, 302)
+        operator.user_permissions.add(
+            Permission.objects.get(
+                content_type__app_label="moonmining", codename="view_moon_ledgers"
+            )
+        )
+        self.assertEqual(self.client.get(ledger_path).status_code, 200)
+
+        report = self.client.get(reverse("moonmining:report_owned_value_data"))
+        self.assertContains(report, f"/moonmining/moon/{public.refinery.moon_id}")
+        self.assertNotContains(report, f"/moonmining/moon/{private.refinery.moon_id}")
+
+    def test_view_all_extractions_alone_does_not_open_extraction_views(self):
+        user = UserMainFactory(permissions__=["moonmining.view_all_extractions"])
+        self.client.force_login(user)
+        self.assertEqual(
+            self.client.get(reverse("moonmining:member_dashboard")).status_code, 403
+        )
+        self.assertEqual(
+            self.client.get(reverse("moonmining:extractions")).status_code, 302
+        )
 
     def test_ledger_totals_query_count_does_not_grow_with_completed_extractions(self):
         operator = UserMainFactory(

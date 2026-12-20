@@ -28,7 +28,7 @@ from moonmining.app_settings import (
     MOONMINING_USE_REPROCESS_PRICING,
     MOONMINING_VOLUME_PER_MONTH,
 )
-from moonmining.audiences import legacy_refinery_scope
+from moonmining.audiences import extraction_refinery_scope
 from moonmining.forms import MoonScanForm
 from moonmining.helpers import user_perms_lookup
 from moonmining.models import Extraction, Moon, MoonProduct
@@ -101,7 +101,7 @@ class MoonListJson(PermissionRequiredMixin, LoginRequiredMixin, BaseDatatableVie
         )
         moon_query = (
             Moon.objects.selected_related_defaults()
-            .filter(legacy_refinery_scope(user, "refinery__pk", include_unowned=True))
+            .filter(extraction_refinery_scope(user, "refinery__pk", include_unowned=True))
             .annotate(extraction_pk=Subquery(current_extraction_qs.values("pk")[:1]))
             .annotate(
                 has_refinery=Case(
@@ -412,7 +412,7 @@ def moon_details(request, moon_pk: int):
     """Render moon details page."""
     moon = get_object_or_404(
         Moon.objects.selected_related_defaults().filter(
-            legacy_refinery_scope(request.user, "refinery__pk", include_unowned=True)
+            extraction_refinery_scope(request.user, "refinery__pk", include_unowned=True)
         ),
         pk=moon_pk,
     )

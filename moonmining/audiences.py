@@ -58,3 +58,12 @@ def legacy_refinery_scope(user, lookup="refinery_id", *, include_unowned=False):
         refineries = audience_refineries(audience, audiences).values("pk")
         scope |= Q(**{f"{lookup}__in": refineries})
     return scope
+
+
+def extraction_refinery_scope(user, lookup="refinery_id", *, include_unowned=False):
+    """Apply the extraction visibility override to operational extraction views."""
+    if user.has_perms(
+        ["moonmining.extractions_access", "moonmining.view_all_extractions"]
+    ):
+        return Q()
+    return legacy_refinery_scope(user, lookup, include_unowned=include_unowned)

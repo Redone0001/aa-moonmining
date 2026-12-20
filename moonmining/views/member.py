@@ -13,7 +13,11 @@ from django.utils.translation import gettext_lazy as _
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
 
-from moonmining.audiences import audience_refineries, user_audiences
+from moonmining.audiences import (
+    audience_refineries,
+    configured_audiences,
+    user_audiences,
+)
 from moonmining.forms import MemberDashboardFilters
 from moonmining.models import Extraction, ExtractionProduct, MoonProduct
 
@@ -67,26 +71,28 @@ def _load_ore_distributions(extractions):
         extraction.ore_distribution_estimated = bool(extraction.ore_distribution)
 
 
-def dashboard_extractions(audiences, allowed, tab, current_time):
+def dashboard_extractions(audiences, allowed, tab, current_time, *, view_all=False):
     """Apply each audience's time window only to its own refineries."""
-    scope = Q(pk__in=[])
-    for audience in allowed:
-        refineries = audience_refineries(audience, audiences).values("pk")
-        if tab == "fractured":
-            window = Q(
-                fractured_at__gte=current_time - timedelta(hours=audience.past_hours)
-            )
-        elif tab == "awaiting":
-            window = Q(
-                auto_fracture_at__lte=current_time
-                + timedelta(hours=audience.future_hours)
-            )
-        else:
-            window = Q(
-                chunk_arrival_at__lte=current_time
-                + timedelta(hours=audience.future_hours)
-            )
-        scope |= Q(refinery_id__in=refineries) & window
+    scope = Q()
+    if not view_all:
+        scope = Q(pk__in=[])
+        for audience in allowed:
+            refineries = audience_refineries(audience, audiences).values("pk")
+            if tab == "fractured":
+                window = Q(
+                    fractured_at__gte=current_time - timedelta(hours=audience.past_hours)
+                )
+            elif tab == "awaiting":
+                window = Q(
+                    auto_fracture_at__lte=current_time
+                    + timedelta(hours=audience.future_hours)
+                )
+            else:
+                window = Q(
+                    chunk_arrival_at__lte=current_time
+                    + timedelta(hours=audience.future_hours)
+                )
+            scope |= Q(refinery_id__in=refineries) & window
 
     extractions = Extraction.objects.filter(scope).exclude(
         status=Extraction.Status.CANCELED
@@ -144,14 +150,24 @@ def dashboard(request):
     if tab not in TABS:
         tab = "upcoming"
     current_time = now()
-    audiences, allowed = user_audiences(request.user)
-    filters = MemberDashboardFilters(request.GET, allowed)
+    view_all = request.user.has_perm("moonmining.view_all_extractions")
+    if view_all:
+        audiences = allowed = configured_audiences()
+    else:
+        audiences, allowed = user_audiences(request.user)
+    filters = MemberDashboardFilters(request.GET, allowed, view_all=view_all)
     queryset = Extraction.objects.none()
     if filters.is_valid():
         if audience_id := filters.cleaned_data["audience"]:
             allowed = [rule for rule in allowed if str(rule.pk) == audience_id]
         queryset = _filter_extractions(
-            dashboard_extractions(audiences, allowed, tab, current_time),
+            dashboard_extractions(
+                audiences,
+                allowed,
+                tab,
+                current_time,
+                view_all=view_all and not audience_id,
+            ),
             filters,
             tab,
             current_time,

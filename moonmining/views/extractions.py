@@ -36,7 +36,7 @@ from moonmining.app_settings import (
     MOONMINING_USE_REPROCESS_PRICING,
     MOONMINING_VOLUME_PER_MONTH,
 )
-from moonmining.audiences import legacy_refinery_scope
+from moonmining.audiences import extraction_refinery_scope
 from moonmining.constants import DATE_FORMAT, DATETIME_FORMAT
 from moonmining.models import Extraction, Refinery
 from moonmining.views._helpers import (
@@ -103,7 +103,7 @@ def extractions_data(request: HttpRequest, category: str):
     can_see_ledger = request.user.has_perm("moonmining.view_moon_ledgers")
     current_time = now()
     extractions_qs = _calc_extractions_qs(category).filter(
-        legacy_refinery_scope(request.user)
+        extraction_refinery_scope(request.user)
     )
     extractions_qs = _annotate_mined_value(extractions_qs)
     for extraction in extractions_qs:
@@ -231,7 +231,7 @@ def _calc_extractions_qs(category: ExtractionsCategory) -> QuerySet[Extraction]:
 def extraction_details(request, extraction_pk: int):
     """Render a details view for an extraction."""
     extraction = get_object_or_404(
-        Extraction.objects.filter(legacy_refinery_scope(request.user))
+        Extraction.objects.filter(extraction_refinery_scope(request.user))
         .annotate_volume()
         .select_related(
             "refinery",
@@ -272,7 +272,7 @@ def extraction_details(request, extraction_pk: int):
 def extraction_ledger(request, extraction_pk: int):
     """Render extraction ledger page."""
     extraction = get_object_or_404(
-        Extraction.objects.filter(legacy_refinery_scope(request.user)).select_related(
+        Extraction.objects.filter(extraction_refinery_scope(request.user)).select_related(
             "refinery",
             "refinery__moon",
             "refinery__moon__eve_moon__eve_planet__eve_solar_system",

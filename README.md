@@ -213,7 +213,14 @@ Legacy refinery views enforce the saved rules by default. Configure audiences in
 Django admin after migration so operators can see their refineries again. Sites
 that temporarily need the previous legacy visibility during migration can set
 `MOONMINING_ENFORCE_REFINERY_AUDIENCES = False` in `local.py`. The member dashboard
-and alerts always enforce the rules.
+enforces audience rules for members with standard access. Alerts use the saved
+named audience rules.
+
+Grant `moonmining.view_all_extractions` alongside the normal view permissions
+to administrators who need access to all stored extractions, including those
+belonging to disabled owners or unclassified refineries. In the Mining Dashboard,
+**All refineries** and **Max** give this group the full date range. Administrators
+can also select a configured audience to apply its rule and time window.
 
 **Upcoming** shows scheduled chunk arrivals. **Awaiting fracture** shows arrived
 chunks with a future auto-fracture time. **Recently fractured** uses a recorded
@@ -316,6 +323,7 @@ Name | Description
 `moonmining.view_member_dashboard` | Can open the member dashboard and read the extractions within the user's refinery audiences.
 `moonmining.upload_moon_scan` | This permission allows users to upload moon scan data.
 `moonmining.extractions_access` | User can access extractions and view owned moons.
+`moonmining.view_all_extractions` | Grants unrestricted refinery visibility in the permitted extraction and owned moon views, including the member dashboard.
 `moonmining.reports_access` | User can access reports.
 `moonmining.view_all_moons` | User can view all moons in the database and see own moons.
 `moonmining.add_refinery_owner` | This permission is allows users to add their tokens to be pulled from when checking for new extraction events.
