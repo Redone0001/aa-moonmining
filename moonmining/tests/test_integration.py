@@ -16,10 +16,11 @@ from eveuniverse.tests.testdata.factories_2 import (
     MoonTypeFactory,
 )
 
+from app_utils.testdata_factories import UserMainFactory
 from app_utils.testing import NoSocketsTestCase, queryset_pks
 
 from moonmining import tasks
-from moonmining.models import Refinery
+from moonmining.models import Refinery, RefineryAudience
 from moonmining.tests import helpers
 from moonmining.tests.helpers import datetime_to_ldap
 from moonmining.tests.testdata.factories import (
@@ -76,6 +77,14 @@ class TestRunRegularUpdates(helpers.TestCaseWithClearCache):
             reply=200,
             response_headers={"X-Pages": "1"},
             response_json=[
+                {
+                    "corporation_id": corporation_id,
+                    "profile_id": 52436,
+                    "state": "shield_vulnerable",
+                    "structure_id": refinery_id + 1,
+                    "system_id": eve_moon.eve_planet.eve_solar_system.id,
+                    "type_id": structure_type.id,
+                },
                 {
                     "corporation_id": corporation_id,
                     "profile_id": 52436,
@@ -176,7 +185,17 @@ class TestRunRegularUpdates(helpers.TestCaseWithClearCache):
         )
         self.assertTrue(owner.last_update_ok)
 
-        # TODO: add more tests
+        # A newly imported extraction becomes visible within the configured horizon.
+        audience = RefineryAudience.objects.create(
+            name="Public", name_contains="Paradise Alpha"
+        )
+        member = UserMainFactory(permissions__=["moonmining.view_member_dashboard"])
+        self.client.force_login(member)
+        path = reverse("moonmining:member_dashboard")
+        self.assertNotContains(self.client.get(path), structure_name)
+        audience.future_hours = 31 * 24
+        audience.save(update_fields=["future_hours"])
+        self.assertContains(self.client.get(path), structure_name)
 
     @pook.on
     def test_should_not_update_disabled_owner(self, mock_nearest_celestial: Mock):

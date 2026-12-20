@@ -221,13 +221,21 @@ class Owner(models.Model):
             token=self.fetch_token(),
         ).results(use_etag=False)
 
+        known_refinery_ids = set(self.refineries.values_list("pk", flat=True))
         refinery_ids = set()
         for obj in structures:
             eve_type, _ = EveType.objects.get_or_create_esi(id=obj.type_id)
-            service_names = {o.name for o in obj.services}
-            if (
-                eve_type.eve_group_id == EveGroupId.REFINERY
-                and self.ESI_SERVICE_NAME_MOON_DRILLING in service_names
+            if eve_type.eve_group_id != EveGroupId.REFINERY:
+                continue
+            if obj.services is None:
+                # ESI omitted service information. Retain any existing refinery
+                # so its extraction history is not removed with incomplete data.
+                if obj.structure_id in known_refinery_ids:
+                    refinery_ids.add(obj.structure_id)
+                continue
+            if any(
+                service.name == self.ESI_SERVICE_NAME_MOON_DRILLING
+                for service in obj.services
             ):
                 refinery_ids.add(obj.structure_id)
 
@@ -360,6 +368,12 @@ class Owner(models.Model):
             try:
                 refinery: Refinery = self.refineries.get(pk=refinery_id)
             except Refinery.DoesNotExist:
+                logger.warning(
+                    "%s: Skipping %d ESI extractions for unknown refinery #%d.",
+                    self,
+                    len(refinery_extractions),
+                    refinery_id,
+                )
                 continue
 
             new_extractions_count += refinery.create_extractions_from_esi_response(

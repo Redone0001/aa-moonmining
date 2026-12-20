@@ -153,6 +153,36 @@ class TestOwner_FetchNotifications(helpers.TestCaseWithClearCache):
 @patch(MODELS_PATH + ".owners.EveSolarSystem.nearest_celestial")
 class TestOwner_UpdateRefineries(helpers.TestCaseWithClearCache):
     @pook.on
+    def test_should_keep_existing_refinery_when_services_omitted(
+        self, mock_nearest_celestial: Mock
+    ):
+        owner = OwnerFactory()
+        refinery = RefineryFactory(owner=owner)
+        extraction = ExtractionFactory(refinery=refinery, create_products=False)
+        corporation_id = owner.corporation.corporation_id
+        pook.get(
+            make_esi_url(f"corporations/{corporation_id}/structures"),
+            reply=HTTPStatus.OK,
+            response_headers={"X-Pages": "1"},
+            response_json=[
+                {
+                    "corporation_id": corporation_id,
+                    "profile_id": 52436,
+                    "state": "shield_vulnerable",
+                    "structure_id": refinery.pk,
+                    "system_id": refinery.moon.solar_system().id,
+                    "type_id": refinery.eve_type_id,
+                },
+            ],
+        )
+        with patch.object(Owner, "_update_or_create_refinery_from_esi") as update:
+            owner.update_refineries_from_esi()
+            update.assert_called_once_with(refinery.pk)
+
+        self.assertTrue(Refinery.objects.filter(pk=refinery.pk).exists())
+        self.assertTrue(Extraction.objects.filter(pk=extraction.pk).exists())
+
+    @pook.on
     def test_should_create_new_refineries_from_scratch(
         self, mock_nearest_celestial: Mock
     ):
