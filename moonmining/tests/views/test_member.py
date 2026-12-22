@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 from django.contrib.auth.models import Group, Permission
-from django.db import connection
+from django.db import IntegrityError, connection, transaction
 from django.test import RequestFactory, TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -9,8 +9,9 @@ from django.utils.timezone import now
 
 from app_utils.testdata_factories import UserMainFactory
 
+from moonmining.auth_hooks import register_menu
 from moonmining.constants import EveGroupId
-from moonmining.models import Extraction, RefineryAudience
+from moonmining.models import Extraction, MoonProduct, RefineryAudience
 from moonmining.tests.testdata.factories import (
     EveOreTypeFactory,
     ExtractionFactory,
@@ -57,6 +58,21 @@ class TestMemberDashboard(TestCase):
             create_products=False,
             **kwargs,
         )
+
+    def test_menu_requires_dashboard_or_basic_access(self):
+        request = RequestFactory().get("/")
+        menu = register_menu()
+        request.user = UserMainFactory(
+            permissions__=["moonmining.view_all_extractions"]
+        )
+        self.assertEqual(menu.render(request), "")
+        for user in (self.member, self.owner.character_ownership.user):
+            request.user = user
+            self.assertIn(reverse("moonmining:index"), menu.render(request))
+
+    def test_database_rejects_a_catch_all_without_a_group(self):
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            RefineryAudience.objects.create(name="Unsafe", name_contains=None)
 
     def test_dashboard_enforces_groups_and_each_audiences_horizon(self):
         self.add_extraction("pUbLiC near", 2)
@@ -455,9 +471,8 @@ class TestMemberDashboard(TestCase):
         self.assertEqual(unlinked_row.ore_distribution, [])
         self.assertContains(response, "Moon composition estimate", count=2)
         self.assertContains(response, ">Unknown</span>", count=1)
-        self.assertEqual(
-            sum('FROM "moonmining_moonproduct"' in query["sql"] for query in queries), 1
-        )
+        table = connection.ops.quote_name(MoonProduct._meta.db_table)
+        self.assertEqual(sum(f"FROM {table}" in query["sql"] for query in queries), 1)
 
     def test_legacy_routes_and_reports_also_enforce_audiences(self):
         public = self.add_extraction("Public allowed", 2)

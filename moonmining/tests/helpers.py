@@ -20,11 +20,9 @@ def json_response_to_dict_2(response: JsonResponse, key="id", data_key="data") -
 
 
 def datetime_to_ldap(my_dt: dt.datetime) -> int:
-    """datetime.datetime to ldap"""
-    return (
-        ((my_dt - dt.datetime(1970, 1, 1, tzinfo=dt.timezone.utc)).total_seconds())
-        + 11644473600
-    ) * 10000000
+    """Return integer EVE file time ticks, preserving microseconds in JSON."""
+    epoch = dt.datetime(1601, 1, 1, tzinfo=dt.timezone.utc)
+    return ((my_dt - epoch) // dt.timedelta(microseconds=1)) * 10
 
 
 class TestCaseWithClearCache(TestCase):

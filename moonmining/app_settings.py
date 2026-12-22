@@ -1,6 +1,29 @@
 """App settings."""
 
-from app_utils.app_settings import clean_setting
+import logging
+
+from django.conf import settings
+
+logger = logging.getLogger(__name__)
+
+
+def clean_setting(name, default):
+    """Keep the original type checks and lower bound for integer settings."""
+    value = getattr(settings, name, default)
+    if value is None:
+        return None
+    if not isinstance(value, type(default)):
+        logger.warning("Invalid %s, using %s", name, default)
+        return default
+    if isinstance(value, int) and value < 0:
+        logger.warning("Negative %s, using 0", name)
+        return 0
+    return value
+
+
+APP_UTILS_NOTIFY_THROTTLED_TIMEOUT = clean_setting(
+    "APP_UTILS_NOTIFY_THROTTLED_TIMEOUT", 86400
+)
 
 MOONMINING_COMPLETED_EXTRACTIONS_HOURS_UNTIL_STALE = clean_setting(
     "MOONMINING_COMPLETED_EXTRACTIONS_HOURS_UNTIL_STALE", 12

@@ -80,7 +80,8 @@ def dashboard_extractions(audiences, allowed, tab, current_time, *, view_all=Fal
             refineries = audience_refineries(audience, audiences).values("pk")
             if tab == "fractured":
                 window = Q(
-                    fractured_at__gte=current_time - timedelta(hours=audience.past_hours)
+                    fractured_at__gte=current_time
+                    - timedelta(hours=audience.past_hours)
                 )
             elif tab == "awaiting":
                 window = Q(

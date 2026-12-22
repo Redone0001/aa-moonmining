@@ -14,18 +14,21 @@ classifiers = [
     "Framework :: Django",
     "Framework :: Django :: 4.2",
     "Framework :: Django :: 5.2",
+    "Framework :: Django :: 6.1",
     "Intended Audience :: End Users/Desktop",
     "Operating System :: OS Independent",
     "Programming Language :: Python",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Internet :: WWW/HTTP",
     "Topic :: Internet :: WWW/HTTP :: Dynamic Content",
 ]
 dependencies = [
-    "allianceauth-app-utils>=1.33.2",
-    "allianceauth>=4,<6",
+    "allianceauth>=4,<7",
     "django-esi>=8,<11",
     "django-bootstrap-form",
     "django-datatables-view>=1.20",
@@ -35,7 +38,7 @@ dependencies = [
     "requests>=2.28,<3",
 ]
 [project.optional-dependencies]
-test = ["coverage", "factory_boy", "pookx"]
+test = ["allianceauth-app-utils>=1.33.2", "coverage", "factory_boy", "pookx"]
 
 [project.urls]
 Homepage = "https://github.com/AllianceAuth-Apps/aa-moonmining"

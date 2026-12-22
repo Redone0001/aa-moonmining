@@ -118,6 +118,20 @@ class TestUserWithAddOwnerPermission(NoSocketsTestCase):
 
     @patch(MODULE_PATH + ".tasks.update_owner")
     @patch(MODULE_PATH + ".messages")
+    def test_cannot_add_owner_with_another_users_character(self, messages, update):
+        other = UserMainFactory(main_character__scopes=Owner.esi_scopes())
+        request = self.factory.get(reverse("moonmining:add_owner"))
+        request.user = self.user
+        view = general.add_owner.__wrapped__.__wrapped__.__wrapped__
+
+        view(request, other.token_set.first())
+
+        messages.error.assert_called_once()
+        update.delay.assert_not_called()
+        self.assertFalse(Owner.objects.exists())
+
+    @patch(MODULE_PATH + ".tasks.update_owner")
+    @patch(MODULE_PATH + ".messages")
     def test_should_abort_when_character_in_npc_corp(
         self, mock_messages, mock_update_owner
     ):

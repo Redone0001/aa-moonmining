@@ -12,12 +12,10 @@ from django.utils.functional import cached_property
 from django.utils.translation import gettext_lazy as _
 from eveuniverse.models import EveEntity, EveType
 
-from app_utils.views import BootstrapStyleBS5
-
 from moonmining.app_settings import MOONMINING_REPROCESSING_YIELD
 from moonmining.constants import EveDogmaAttributeId, EveGroupId
 from moonmining.core import CalculatedExtraction, CalculatedExtractionProduct
-from moonmining.helpers import bootstrap5_label_html
+from moonmining.helpers import BootstrapStyleBS5, bootstrap5_label_html
 from moonmining.managers import EveOreTypeManger, ExtractionManager
 from moonmining.models.notifications import NotificationType
 

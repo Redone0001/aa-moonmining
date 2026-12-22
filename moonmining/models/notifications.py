@@ -1,16 +1,20 @@
 """Notification models."""
 
+from datetime import datetime, timedelta, timezone
 from enum import Enum
 
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 from eveuniverse.models import EveEntity
 
-from app_utils.datetime import ldap_time_2_datetime
-
 from moonmining.core import CalculatedExtraction, CalculatedExtractionProduct
 
-# MAX_DISTANCE_TO_MOON_METERS = 3000000
+
+def _notification_time(ticks):
+    """Convert EVE file time (100 ns ticks since 1601) to UTC."""
+    return datetime(1601, 1, 1, tzinfo=timezone.utc) + timedelta(
+        microseconds=int(ticks) // 10
+    )
 
 
 class NotificationType(str, Enum):
@@ -110,8 +114,8 @@ class Notification(models.Model):
                 params = {
                     "refinery_id": self.details["structureID"],
                     "status": CalculatedExtraction.Status.STARTED,
-                    "chunk_arrival_at": ldap_time_2_datetime(self.details["readyTime"]),
-                    "auto_fracture_at": ldap_time_2_datetime(self.details["autoTime"]),
+                    "chunk_arrival_at": _notification_time(self.details["readyTime"]),
+                    "auto_fracture_at": _notification_time(self.details["autoTime"]),
                     "started_at": self.timestamp,
                     "started_by": self.details.get("startedBy"),
                     "products": CalculatedExtractionProduct.create_list_from_dict(
@@ -131,7 +135,7 @@ class Notification(models.Model):
                 params = {
                     "refinery_id": self.details["structureID"],
                     "status": CalculatedExtraction.Status.READY,
-                    "auto_fracture_at": ldap_time_2_datetime(self.details["autoTime"]),
+                    "auto_fracture_at": _notification_time(self.details["autoTime"]),
                     "products": CalculatedExtractionProduct.create_list_from_dict(
                         self.details["oreVolumeByType"]
                     ),

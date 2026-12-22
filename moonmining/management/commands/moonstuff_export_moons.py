@@ -2,9 +2,8 @@ import csv
 import datetime as dt
 from pathlib import Path
 
+from django.apps import apps
 from django.core.management.base import BaseCommand, CommandError
-
-from app_utils.django import app_labels
 
 
 class Command(BaseCommand):
@@ -19,7 +18,7 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
-        if "moonstuff" not in app_labels():
+        if not apps.is_installed("moonstuff"):
             raise CommandError("Moonstuff does not seam to be installed. Aborting.")
 
         from moonstuff import __version__

@@ -4,11 +4,46 @@ import datetime as dt
 from collections import defaultdict
 from typing import List
 
+from django.contrib.auth.models import User
+from django.core.cache import cache
+from django.db import models
 from django.utils.html import format_html
+from django.utils.text import slugify
 from esi.exceptions import HTTPError
 from eveuniverse.models import EveEntity
 
-from allianceauth.authentication.models import User
+from allianceauth.notifications import notify
+
+from moonmining.app_settings import APP_UTILS_NOTIFY_THROTTLED_TIMEOUT
+
+
+class BootstrapStyleBS5(models.TextChoices):
+    """Bootstrap colours used for badges and buttons."""
+
+    DEFAULT = "secondary"
+    PRIMARY = "primary"
+    SUCCESS = "success"
+    INFO = "info"
+    WARNING = "warning"
+    DANGER = "danger"
+
+
+def link_html(url, label):
+    """Link to the solar system map in a new tab."""
+    return format_html('<a href="{}" target="_blank" rel="noopener">{}</a>', url, label)
+
+
+def notify_admins(*, message, title, level="info"):
+    """Send an Alliance Auth notification to each administrator."""
+    for user in User.objects.filter(is_superuser=True):
+        notify(user, title=title, message=message, level=level)
+
+
+def notify_admins_throttled(*, message_id, message, title, level):
+    """Limit repeated ESI failure notifications for the same refinery."""
+    key = f"moonmining:alert:{slugify(message_id)}"
+    if cache.add(key, True, timeout=APP_UTILS_NOTIFY_THROTTLED_TIMEOUT):
+        notify_admins(message=message, title=title, level=level)
 
 
 class EnumToDict:

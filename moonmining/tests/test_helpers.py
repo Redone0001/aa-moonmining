@@ -1,8 +1,10 @@
 import datetime as dt
 
+from django.core.cache import cache
 from django.test import TestCase, tag
 
-from app_utils.testdata_factories import UserMainFactory
+from allianceauth.notifications.models import Notification
+from app_utils.testdata_factories import UserFactory, UserMainFactory
 
 from moonmining import helpers
 
@@ -53,3 +55,27 @@ class TestUserPermLookup(TestCase):
             }
         }
         self.assertDictEqual(result, excepted)
+
+
+class TestAdminNotifications(TestCase):
+    def test_throttled_notifications_are_per_refinery_and_admin_only(self):
+        admin = UserFactory(is_superuser=True)
+        UserFactory()
+        self.addCleanup(
+            cache.delete_many, ["moonmining:alert:test-1", "moonmining:alert:test-2"]
+        )
+        for refinery in (1, 1, 2):
+            helpers.notify_admins_throttled(
+                message_id=f"test-{refinery}",
+                title="Refinery error",
+                message="ESI failed",
+                level="warning",
+            )
+        self.assertEqual(
+            list(
+                Notification.objects.filter(title="Refinery error").values_list(
+                    "user_id", flat=True
+                )
+            ),
+            [admin.pk, admin.pk],
+        )

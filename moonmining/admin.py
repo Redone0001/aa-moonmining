@@ -346,7 +346,7 @@ class MoonAdmin(admin.ModelAdmin):
     def _refinery(self, obj) -> str:
         return obj.refinery.name
 
-    @admin.display(ordering="refinery__owner__name")
+    @admin.display(ordering="refinery__owner__corporation__corporation_name")
     def _owner(self, obj) -> str:
         return obj.refinery.owner.name
 
@@ -405,7 +405,7 @@ class OwnerAdmin(admin.ModelAdmin):
         "last_update_ok",
     )
     ordering = ["corporation"]
-    search_fields = ("refinery__moon__eve_moon__name",)
+    search_fields = ("refineries__moon__eve_moon__name",)
     list_filter = (
         "is_enabled",
         "last_update_ok",

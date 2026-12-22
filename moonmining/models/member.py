@@ -2,6 +2,7 @@
 
 import re
 
+from django import VERSION as DJANGO_VERSION
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, RegexValidator
@@ -85,9 +86,13 @@ class RefineryAudience(models.Model):
         ordering = ["name"]
         constraints = [
             models.CheckConstraint(
-                check=models.Q(name_contains__isnull=False)
-                | models.Q(group__isnull=False),
                 name="moonmining_catch_all_group",
+                **{
+                    "condition" if DJANGO_VERSION >= (5, 1) else "check": (
+                        models.Q(name_contains__isnull=False)
+                        | models.Q(group__isnull=False)
+                    )
+                },
             ),
         ]
 

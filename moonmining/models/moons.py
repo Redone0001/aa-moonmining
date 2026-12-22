@@ -8,19 +8,17 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models, transaction
 from django.db.models import F, Sum, Value
 from django.db.models.functions import Coalesce
-from django.utils.html import format_html
+from django.utils.html import format_html_join
 from django.utils.timezone import now
 from django.utils.translation import gettext_lazy as _
 from eveuniverse.models import EveMoon, EveRegion, EveSolarSystem
-
-from app_utils.views import BootstrapStyleBS5
 
 from moonmining.app_settings import (
     MOONMINING_VOLUME_PER_DAY,
     MOONMINING_VOLUME_PER_MONTH,
 )
 from moonmining.core import CalculatedExtraction
-from moonmining.helpers import bootstrap5_label_html
+from moonmining.helpers import BootstrapStyleBS5, bootstrap5_label_html
 from moonmining.managers import MoonManager
 from moonmining.models.extractions import EveOreType, OreRarityClass
 
@@ -148,7 +146,7 @@ class Moon(models.Model):
         tags = [self.rarity_tag_html]
         if self.label:
             tags.append(self.label.tag_html)
-        return format_html(" ".join(tags))
+        return format_html_join(" ", "{}", ((tag,) for tag in tags))
 
     def products_sorted(self) -> models.QuerySet:
         """Return current products."""

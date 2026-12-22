@@ -14,10 +14,10 @@ from eveuniverse.models import EveEntity
 from allianceauth.authentication.models import CharacterOwnership
 from allianceauth.eveonline.models import EveCorporationInfo
 from allianceauth.services.hooks import get_extension_logger
-from app_utils.allianceauth import notify_admins
 
 from moonmining import __title__, tasks
 from moonmining.app_settings import MOONMINING_ADMIN_NOTIFICATIONS_ENABLED
+from moonmining.helpers import notify_admins
 from moonmining.models import Owner
 
 logger = get_extension_logger(__name__)
@@ -42,6 +42,7 @@ def add_owner(request: HttpRequest, token: Token):
     """Render view to add an owner."""
     try:
         character_ownership = CharacterOwnership.objects.get(
+            user=request.user,
             character__character_id=token.character_id,
         )
     except CharacterOwnership.DoesNotExist:

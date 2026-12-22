@@ -12,6 +12,7 @@ from moonmining.models import OreRarityClass
 from moonmining.tests.testdata.factories import (
     EveOreTypeFactory,
     ExtractionFactory,
+    LabelFactory,
     MoonAsteroidsTypeFactory,
     MoonFactory,
     MoonNotificationFactory,
@@ -21,6 +22,21 @@ from moonmining.tests.testdata.factories import (
 )
 
 MODELS_PATH = "moonmining.models"
+
+
+class TestMoonLabels(NoSocketsTestCase):
+    def test_badges_preserve_braces_and_escape_label_text_once(self):
+        moon = MoonFactory(
+            create_products=False,
+            rarity_class=OreRarityClass.R32,
+            label=LabelFactory(name="Ore {R32} & <rock>"),
+        )
+
+        self.assertHTMLEqual(
+            moon.labels_html(),
+            '<span class="badge text-bg-warning">R32</span> '
+            '<span class="badge text-bg-secondary">Ore {R32} &amp; &lt;rock&gt;</span>',
+        )
 
 
 class TestMoon_CalcValue(NoSocketsTestCase):

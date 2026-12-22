@@ -16,6 +16,7 @@ An Alliance Auth app for tracking moon extractions and scouting new moons.
 
 - [Member mining dashboard](#member-mining-dashboard)
 - [Features](#features)
+- [Alliance Auth 6 integration](#alliance-auth-6-integration)
 - [Installation](#installation)
 - [User manual](#user-manual)
 - [Permissions](#permissions)
@@ -78,6 +79,34 @@ e.g. Breakdown by corporation and moon of your potential total gross moon income
 
 > [!NOTE]
 > All ore compositions and ISK values shown on these screenshots are fake.
+
+## Alliance Auth 6 integration
+
+This branch is for integration testing. Pin the desired Alliance Auth version
+explicitly, including the prerelease number for `allianceauth==6.0.0a2`.
+AA 5.6.0, 5.7.1 and 6.0.0a2 all declare support for Python 3.12–3.14.
+Moon Mining uses Django EveUniverse for ore, moon and reprocessing data.
+No separate SDE import is required.
+
+**Existing sites with owners must apply Moon Mining migration 0013 before
+AA changes corporation primary keys.** Back up the database and pause writes
+and workers. Install this build on AA 5 and run
+
+```bash
+python manage.py migrate moonmining 0013
+```
+
+Then proceed with the AA 6 upgrade and run `python manage.py migrate`.
+If AA 6 is already installed but its key migration has not run, use the same
+two commands in that order. Fresh installations can use the normal migration
+command. Migration 0013 keeps existing owner IDs for refineries, notifications
+and queued tasks, and gives the corporation link its own column. It is
+forward-only. Restore the backup to roll back.
+
+To run the AA 6 tests with Redis available, use `tox -e py314-django61`.
+Only the tests use the factories from `allianceauth-app-utils`. Its current
+release declares `allianceauth<6`, so this tox environment installs those
+fixtures separately.
 
 ## Installation
 
@@ -172,6 +201,7 @@ Update the Eve Online API app used for authentication in your AA installation to
 - `esi-industry.read_corporation_mining.v1`
 - `esi-universe.read_structures.v1`
 - `esi-characters.read_notifications.v1`
+- `esi-corporations.read_structures.v1`
 
 ### Step 8 - Setup permissions
 

@@ -2,8 +2,7 @@ from typing import NamedTuple
 
 from django.test import TestCase
 
-from app_utils.views import BootstrapStyleBS5
-
+from moonmining.helpers import BootstrapStyleBS5
 from moonmining.views._helpers import fontawesome_modal_button_html
 
 

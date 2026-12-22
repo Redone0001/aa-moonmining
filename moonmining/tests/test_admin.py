@@ -7,10 +7,22 @@ from django.urls import reverse
 from app_utils.testdata_factories import UserFactory
 
 from moonmining.models import RefineryAudience
-from moonmining.tests.testdata.factories import EveOreTypeFactory
+from moonmining.tests.testdata.factories import EveOreTypeFactory, RefineryFactory
 
 
 class TestAdminUI(TestCase):
+    def test_search_owners_by_moon_and_sort_moons_by_owner(self):
+        refinery = RefineryFactory(moon__eve_moon__name="Test I - Moon 1")
+        self.client.force_login(UserFactory(is_superuser=True, is_staff=True))
+        response = self.client.get(
+            reverse("admin:moonmining_owner_changelist"), {"q": "Test I"}
+        )
+        self.assertEqual(list(response.context["cl"].result_list), [refinery.owner])
+        path = reverse("admin:moonmining_moon_changelist")
+        columns = self.client.get(path).context["cl"].list_display
+        response = self.client.get(path, {"o": columns.index("_owner")})
+        self.assertEqual(list(response.context["cl"].result_list), [refinery.moon])
+
     def test_should_open_prices_page(self):
         # given
         EveOreTypeFactory()

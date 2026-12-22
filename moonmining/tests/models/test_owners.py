@@ -59,6 +59,15 @@ class TestOwner(NoSocketsTestCase):
         # then
         self.assertIsInstance(result, Token)
 
+    def test_token_must_belong_to_the_configured_user(self):
+        owner = OwnerFactory()
+        other = OwnerFactory()
+        Token.objects.filter(user=owner.character_ownership.user).update(
+            user=other.character_ownership.user
+        )
+        with self.assertRaises(Token.DoesNotExist):
+            owner.fetch_token()
+
     def test_should_raise_error_when_no_character_ownership(self):
         # given
         owner: Owner = OwnerFactory()
@@ -737,8 +746,10 @@ class TestOwner_UpdateMiningLedger(helpers.TestCaseWithClearCache):
         owner = OwnerFactory()
         refinery = RefineryFactory(owner=owner)
         corporation_id = owner.corporation.corporation_id
-        miner_character = EveEntityCharacterFactory()
-        miner_corporation = EveEntityCorporationFactory()
+        miner_character = EveEntityCharacterFactory(
+            id=owner.character_ownership.character.character_id
+        )
+        miner_corporation = EveEntityCorporationFactory(id=corporation_id)
         last_updated = now().date()
         quantity = 500
         ore_type = MoonAsteroidsTypeFactory()
@@ -770,6 +781,7 @@ class TestOwner_UpdateMiningLedger(helpers.TestCaseWithClearCache):
         obj: MiningLedgerRecord = refinery.mining_ledger.get(
             character_id=miner_character.id
         )
+        self.assertEqual(obj.user, owner.character_ownership.user)
         self.assertEqual(obj.day, last_updated)
         self.assertEqual(obj.quantity, quantity)
         self.assertEqual(obj.corporation, miner_corporation)

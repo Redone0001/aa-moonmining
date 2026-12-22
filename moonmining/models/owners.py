@@ -19,8 +19,6 @@ from eveuniverse.models import EveEntity, EveMoon, EveSolarSystem, EveType
 from allianceauth.authentication.models import CharacterOwnership
 from allianceauth.eveonline.models import EveCorporationInfo
 from allianceauth.services.hooks import get_extension_logger
-from app_utils.allianceauth import notify_admins, notify_admins_throttled
-from app_utils.views import bootstrap_icon_plus_name_html
 
 from moonmining import __title__
 from moonmining.app_settings import (
@@ -29,6 +27,7 @@ from moonmining.app_settings import (
 )
 from moonmining.constants import EveGroupId, EveTypeId, IconSize
 from moonmining.core import CalculatedExtraction, CalculatedExtractionProduct
+from moonmining.helpers import notify_admins, notify_admins_throttled
 from moonmining.managers import MiningLedgerRecordManager
 from moonmining.models.extractions import EveOreType, Extraction
 from moonmining.models.moons import Moon
@@ -91,9 +90,9 @@ class Owner(models.Model):
 
     ESI_SERVICE_NAME_MOON_DRILLING = "Moon Drilling"
 
-    # pk
+    # Owner PKs must stay independent of AA's changing corporation PKs.
     corporation = models.OneToOneField(
-        EveCorporationInfo, on_delete=models.CASCADE, primary_key=True, related_name="+"
+        EveCorporationInfo, on_delete=models.CASCADE, related_name="+"
     )
     # regular
     character_ownership = models.ForeignKey(
@@ -143,10 +142,11 @@ class Owner(models.Model):
     @property
     def name_html(self):
         """Return name as HTML."""
-        return bootstrap_icon_plus_name_html(
+        return format_html(
+            '<img width="{0}" height="{0}" src="{1}" alt="">&nbsp;&nbsp;&nbsp;{2}',
+            int(IconSize.SMALL),
             self.corporation.logo_url(size=IconSize.SMALL),
             self.name,
-            size=IconSize.SMALL,
         )
 
     def fetch_token(self) -> Token:
@@ -155,7 +155,8 @@ class Owner(models.Model):
             raise RuntimeError("This owner has no character configured.")
         token = (
             Token.objects.filter(
-                character_id=self.character_ownership.character.character_id
+                user_id=self.character_ownership.user_id,
+                character_id=self.character_ownership.character.character_id,
             )
             .require_scopes(self.esi_scopes())
             .require_valid()
@@ -422,7 +423,6 @@ class Owner(models.Model):
             "esi-universe.read_structures.v1",
             "esi-characters.read_notifications.v1",
             "esi-corporations.read_structures.v1",
-            "esi-industry.read_corporation_mining.v1",
         ]
 
 
@@ -550,8 +550,7 @@ class Refinery(models.Model):
             corporation, _ = EveEntity.objects.get_or_create(
                 id=obj.recorded_corporation_id
             )
-            entity_ids.add(character.id)
-            entity_ids.add(corporation.id)
+            entity_ids.update((obj.character_id, obj.recorded_corporation_id))
             MiningLedgerRecord.objects.update_or_create(
                 refinery=self,
                 character=character,
@@ -560,7 +559,7 @@ class Refinery(models.Model):
                 defaults={
                     "corporation": corporation,
                     "quantity": obj.quantity,
-                    "user_id": character_2_user.get(character.id),
+                    "user_id": character_2_user.get(obj.character_id),
                 },
             )
 

@@ -24,7 +24,8 @@ class TestNotification_ToCalculatedExtraction(NoSocketsTestCase):
         started_by = EveEntityCharacterFactory()
         notif = MoonNotificationFactory(
             auto_fracture_at=auto_fracture_at,
-            chunk_arrival_at=chunk_arrival_at,
+            # Below half a second, even if float conversion would round it up.
+            chunk_arrival_at=chunk_arrival_at.replace(microsecond=499999),
             notif_type=NotificationType.MOONMINING_EXTRACTION_STARTED,
             refinery=self.refinery,
             started_at=started_at,

@@ -27,7 +27,6 @@ from django.utils.translation import gettext_lazy as _
 from django.views.decorators.cache import never_cache
 
 from allianceauth.eveonline.evelinks import dotlan
-from app_utils.views import link_html, yesno_str
 
 from moonmining import helpers
 from moonmining.app_settings import (
@@ -113,7 +112,7 @@ def extractions_data(request: HttpRequest, category: str):
         solar_system = moon.eve_moon.eve_planet.eve_solar_system
         location = format_html(
             "{}<br><i>{}</i>",
-            link_html(dotlan.solar_system_url(solar_system.name), moon_name),
+            helpers.link_html(dotlan.solar_system_url(solar_system.name), moon_name),
             solar_system.eve_constellation.eve_region.name,
         )
 
@@ -154,7 +153,7 @@ def extractions_data(request: HttpRequest, category: str):
                 "region_name": solar_system.eve_constellation.eve_region.name,
                 "constellation_name": solar_system.eve_constellation.name,
                 "rarity_class": moon.get_rarity_class_display(),
-                "is_jackpot_str": yesno_str(extraction.is_jackpot),
+                "is_jackpot_str": _("yes") if extraction.is_jackpot else _("no"),
                 "is_ready": extraction.chunk_arrival_at <= current_time,
                 "status": extraction.status,
                 "status_str": Extraction.Status(extraction.status).label,
@@ -272,7 +271,9 @@ def extraction_details(request, extraction_pk: int):
 def extraction_ledger(request, extraction_pk: int):
     """Render extraction ledger page."""
     extraction = get_object_or_404(
-        Extraction.objects.filter(extraction_refinery_scope(request.user)).select_related(
+        Extraction.objects.filter(
+            extraction_refinery_scope(request.user)
+        ).select_related(
             "refinery",
             "refinery__moon",
             "refinery__moon__eve_moon__eve_planet__eve_solar_system",

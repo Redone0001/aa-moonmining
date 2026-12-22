@@ -97,9 +97,7 @@ class Command(BaseCommand):
         self, moons: Dict[int, List[CalculatedMoonProduct]]
     ) -> int:
         existing = set(
-            Moon.objects.filter(products__isnull=False).values_list(
-                "eve_moon__id", flat=True
-            )
+            Moon.objects.filter(products__isnull=False).values_list("pk", flat=True)
         )
         overlapping = existing.intersection(moons.keys())
         removed = 0
@@ -127,7 +125,7 @@ class Command(BaseCommand):
             for p in products:
                 product_objects.append(
                     MoonProduct(
-                        moon_id=moon.id, ore_type_id=p.ore_type_id, amount=p.amount
+                        moon_id=moon.pk, ore_type_id=p.ore_type_id, amount=p.amount
                     )
                 )
             moon.update_products(product_objects)

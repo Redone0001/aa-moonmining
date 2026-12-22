@@ -4,8 +4,7 @@ from django.urls import reverse
 from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
 
-from app_utils.views import BootstrapStyleBS5
-
+from moonmining.helpers import BootstrapStyleBS5
 from moonmining.models import Moon
 
 
